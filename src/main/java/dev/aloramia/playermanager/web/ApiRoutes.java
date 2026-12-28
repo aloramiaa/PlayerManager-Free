@@ -1,0 +1,247 @@
+package dev.aloramia.playermanager.web;
+
+import dev.aloramia.playermanager.auth.Account;
+import dev.aloramia.playermanager.auth.AuthService;
+import dev.aloramia.playermanager.auth.RateLimiter;
+import dev.aloramia.playermanager.auth.SessionContext;
+import dev.aloramia.playermanager.auth.SetupService;
+import dev.aloramia.playermanager.config.PluginConfig;
+import dev.aloramia.playermanager.player.PlayerDirectory;
+import dev.aloramia.playermanager.server.ServerStatusService;
+import dev.aloramia.playermanager.skin.SkinService;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+public final class ApiRoutes {
+
+    public record SetupRequest(String code, String username, String password, String confirmPassword) {
+    }
+
+    public record LoginRequest(String username, String password) {
+    }
+
+    private static final DateTimeFormatter HTTP_DATE = DateTimeFormatter.RFC_1123_DATE_TIME.withZone(ZoneOffset.UTC);
+
+    private final AuthService authService;
+    private final SetupService setupService;
+    private final PlayerDirectory players;
+    private final SkinService skins;
+    private final ServerStatusService statusService;
+    private final LiveEvents events;
+    private final PluginConfig config;
+
+    private final RateLimiter loginIpLimiter = new RateLimiter(30, Duration.ofMinutes(5));
+    private final RateLimiter loginAccountLimiter = new RateLimiter(6, Duration.ofMinutes(5));
+    private final RateLimiter setupLimiter = new RateLimiter(10, Duration.ofMinutes(10));
+
+    public ApiRoutes(AuthService authService, SetupService setupService, PlayerDirectory players, SkinService skins,
+                     ServerStatusService statusService, LiveEvents events, PluginConfig config) {
+        this.authService = authService;
+        this.setupService = setupService;
+        this.players = players;
+        this.skins = skins;
+        this.statusService = statusService;
+        this.events = events;
+        this.config = config;
+    }
+
+    public void register(Router router) {
+        router.get("/api/session", false, this::session);
+        router.post("/api/setup", false, this::setup);
+        router.post("/api/login", false, this::login);
+        router.post("/api/logout", true, this::logout);
+
+        router.get("/api/server/status", true, context -> Response.json(200, statusService.status()));
+
+        router.get("/api/players", true, this::listPlayers);
+        router.get("/api/players/{uuid}", true, this::playerProfile);
+        router.get("/api/players/{uuid}/head", true, this::playerHead);
+
+        router.get("/api/events", true, events::stream);
+    }
+
+    public void prune() {
+        loginIpLimiter.prune();
+        loginAccountLimiter.prune();
+        setupLimiter.prune();
+        authService.cleanupExpiredSessions();
+    }
+
+    private Response session(RequestContext context) {
+        String token = Router.cookie(context.exchange(), Router.SESSION_COOKIE);
+        Optional<SessionContext> resolved = authService.resolveSession(token);
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("setupRequired", setupService.needsSetup());
+        body.put("version", statusService.status().pluginVersion());
+        if (resolved.isPresent()) {
+            SessionContext session = resolved.get();
+            body.put("authenticated", true);
+            body.put("account", accountBody(session.account()));
+            body.put("csrfToken", session.csrfToken());
+            return Response.json(200, body);
+        }
+        body.put("authenticated", false);
+        body.put("account", null);
+        body.put("csrfToken", null);
+        Response response = Response.json(200, body);
+        if (token != null) {
+            response = response.withCookie(clearCookie());
+        }
+        return response;
+    }
+
+    private Response setup(RequestContext context) {
+        String ip = context.remoteIp();
+        if (!setupLimiter.allow("setup|" + ip)) {
+            throw ApiException.tooManyRequests("Too many setup attempts. Wait a few minutes and try again.");
+        }
+        if (!setupService.needsSetup()) {
+            throw ApiException.conflict("setup_complete", "This panel is already set up. Sign in instead.");
+        }
+
+        SetupRequest request = context.json(SetupRequest.class);
+        if (request.code() == null || !setupService.verifyCode(request.code())) {
+            throw new ApiException(403, "invalid_setup_code", "That setup code is not valid. Check the server console.");
+        }
+        if (request.password() == null || !request.password().equals(request.confirmPassword())) {
+            throw ApiException.badRequest("Passwords do not match.");
+        }
+
+        Account account;
+        try {
+            account = authService.createOwner(request.username(), request.password());
+        } catch (IllegalStateException e) {
+            throw ApiException.conflict("setup_complete", "This panel is already set up. Sign in instead.");
+        } catch (IllegalArgumentException e) {
+            throw ApiException.badRequest(e.getMessage());
+        }
+        setupService.invalidate();
+
+        AuthService.CreatedSession created = authService.createSession(account, ip);
+        return Response.json(201, sessionBody(created)).withCookie(sessionCookie(created.token()));
+    }
+
+    private Response login(RequestContext context) {
+        LoginRequest request = context.json(LoginRequest.class);
+        String ip = context.remoteIp();
+        String username = request.username() == null ? "" : request.username().trim().toLowerCase(Locale.ROOT);
+        String accountKey = ip + "|" + username;
+
+        if (!loginIpLimiter.allow("login|" + ip) || !loginAccountLimiter.allow("login|" + accountKey)) {
+            throw ApiException.tooManyRequests("Too many sign-in attempts. Wait a few minutes and try again.");
+        }
+
+        Optional<Account> account = authService.authenticate(request.username(), request.password(), ip);
+        if (account.isEmpty()) {
+            throw new ApiException(401, "invalid_credentials", "Incorrect username or password.");
+        }
+
+        loginIpLimiter.reset("login|" + ip);
+        loginAccountLimiter.reset("login|" + accountKey);
+        AuthService.CreatedSession created = authService.createSession(account.get(), ip);
+        return Response.json(200, sessionBody(created)).withCookie(sessionCookie(created.token()));
+    }
+
+    private Response logout(RequestContext context) {
+        SessionContext session = context.requireSession();
+        authService.deleteSessionHash(session.tokenHash());
+        events.closeSession(session.tokenHash());
+        return Response.noContent().withCookie(clearCookie());
+    }
+
+    private Response listPlayers(RequestContext context) {
+        String filter = context.query("filter", "all").toLowerCase(Locale.ROOT);
+        if (!PlayerDirectory.FILTERS.contains(filter)) {
+            throw ApiException.badRequest("Unknown player filter '" + filter + "'.");
+        }
+        int page = context.queryInt("page", 1, 1, 100_000);
+        int pageSize = context.queryInt("pageSize", 20, 1, 100);
+        String query = context.query("q", "");
+        if (query.length() > 64) {
+            query = query.substring(0, 64);
+        }
+        return Response.json(200, players.list(filter, query, page, pageSize));
+    }
+
+    private Response playerProfile(RequestContext context) {
+        String uuid = context.pathParam("uuid");
+        if (!PlayerDirectory.isUuid(uuid)) {
+            throw ApiException.notFound("Player not found.");
+        }
+        PlayerDirectory.PlayerSummary summary = players.findByUuid(uuid)
+                .orElseThrow(() -> ApiException.notFound("Player not found."));
+        return Response.json(200, summary);
+    }
+
+    private Response playerHead(RequestContext context) {
+        String rawUuid = context.pathParam("uuid");
+        if (!PlayerDirectory.isUuid(rawUuid)) {
+            throw ApiException.notFound("Player not found.");
+        }
+        UUID uuid = UUID.fromString(rawUuid.toLowerCase(Locale.ROOT));
+        SkinService.HeadResult head = skins.getHead(uuid);
+
+        String etag = "\"" + (head.cacheable() ? "skin-" + head.lastModified() : "fallback") + "-" + uuid + "\"";
+        String cacheControl = "private, max-age=300";
+        Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("Cache-Control", cacheControl);
+        headers.put("ETag", etag);
+        if (head.cacheable() && head.lastModified() > 0) {
+            headers.put("Last-Modified", HTTP_DATE.format(Instant.ofEpochMilli(head.lastModified())));
+        }
+
+        String ifNoneMatch = context.header("If-None-Match");
+        if (ifNoneMatch != null && etag.equals(ifNoneMatch.trim())) {
+            return Response.notModified(headers);
+        }
+
+        Map<String, String> responseHeaders = new LinkedHashMap<>(headers);
+        Response response = Response.bytes(200, "image/png", head.png(), cacheControl);
+        for (Map.Entry<String, String> header : responseHeaders.entrySet()) {
+            if (!"Cache-Control".equals(header.getKey())) {
+                response = response.withHeader(header.getKey(), header.getValue());
+            }
+        }
+        return response;
+    }
+
+    private Map<String, Object> sessionBody(AuthService.CreatedSession created) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("authenticated", true);
+        body.put("setupRequired", false);
+        body.put("version", statusService.status().pluginVersion());
+        body.put("account", accountBody(created.context().account()));
+        body.put("csrfToken", created.context().csrfToken());
+        return body;
+    }
+
+    private static Map<String, Object> accountBody(Account account) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("id", account.id());
+        body.put("username", account.username());
+        body.put("displayName", account.displayName());
+        body.put("role", account.role());
+        body.put("permissions", account.permissions());
+        body.put("lastLoginAt", account.lastLoginAt());
+        return body;
+    }
+
+    private String sessionCookie(String token) {
+        return Router.SESSION_COOKIE + "=" + token
+                + "; Path=/; HttpOnly; SameSite=Strict; Max-Age=" + config.sessionDuration().toSeconds()
+                + (config.secureCookies() ? "; Secure" : "");
+    }
+
+    private String clearCookie() {
+        return Router.SESSION_COOKIE + "=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"
+                + (config.secureCookies() ? "; Secure" : "");
+    }
+}

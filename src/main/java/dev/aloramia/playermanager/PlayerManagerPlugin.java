@@ -1,0 +1,185 @@
+package dev.aloramia.playermanager;
+
+import com.mojang.brigadier.tree.LiteralCommandNode;
+import dev.aloramia.playermanager.auth.AuthService;
+import dev.aloramia.playermanager.auth.SetupService;
+import dev.aloramia.playermanager.config.PluginConfig;
+import dev.aloramia.playermanager.db.Database;
+import dev.aloramia.playermanager.player.PlayerDirectory;
+import dev.aloramia.playermanager.player.PlayerSessionListener;
+import dev.aloramia.playermanager.server.ServerStatusService;
+import dev.aloramia.playermanager.skin.SkinService;
+import dev.aloramia.playermanager.web.ApiRoutes;
+import dev.aloramia.playermanager.web.LiveEvents;
+import dev.aloramia.playermanager.web.Router;
+import dev.aloramia.playermanager.web.WebServer;
+import io.papermc.paper.command.brigadier.CommandSourceStack;
+import io.papermc.paper.command.brigadier.Commands;
+import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.command.CommandSender;
+import org.bukkit.command.ConsoleCommandSender;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
+
+import java.io.IOException;
+import java.util.Map;
+import java.util.UUID;
+
+public final class PlayerManagerPlugin extends JavaPlugin {
+
+    private PluginConfig pluginConfig;
+    private Database database;
+    private AuthService authService;
+    private SetupService setupService;
+    private PlayerDirectory playerDirectory;
+    private ServerStatusService statusService;
+    private SkinService skinService;
+    private LiveEvents liveEvents;
+    private ApiRoutes apiRoutes;
+    private WebServer webServer;
+    private BukkitTask maintenanceTask;
+
+    @Override
+    public void onEnable() {
+        saveDefaultConfig();
+        try {
+            pluginConfig = PluginConfig.from(getConfig());
+        } catch (IllegalArgumentException e) {
+            getLogger().severe("Invalid configuration: " + e.getMessage());
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+
+        try {
+            database = new Database(getDataFolder().toPath().resolve("data.db"));
+            database.migrate();
+        } catch (Exception e) {
+            getLogger().severe("Could not open the panel database: " + e.getMessage());
+            if (database != null) {
+                database.close();
+            }
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+
+        authService = new AuthService(database, pluginConfig.sessionDuration());
+        setupService = new SetupService(database);
+        liveEvents = new LiveEvents();
+        playerDirectory = new PlayerDirectory(this, database, pluginConfig.playtimeCheckpointSeconds());
+        statusService = new ServerStatusService(this, playerDirectory);
+        skinService = new SkinService(
+                getDataFolder().toPath().resolve("skins"),
+                pluginConfig.skinsEnabled(),
+                getServer().getOnlineMode(),
+                pluginConfig.skinCacheDuration(),
+                getLogger());
+
+        Router router = new Router(authService);
+        apiRoutes = new ApiRoutes(authService, setupService, playerDirectory, skinService, statusService, liveEvents, pluginConfig);
+        apiRoutes.register(router);
+
+        webServer = new WebServer(pluginConfig.bindAddress(), pluginConfig.port(), router, getLogger());
+        try {
+            webServer.start();
+        } catch (IOException e) {
+            getLogger().severe("Could not start the web panel on " + pluginConfig.bindAddress() + ":" + pluginConfig.port()
+                    + " (" + e.getMessage() + "). Is another service using that port?");
+            liveEvents.close();
+            database.close();
+            webServer = null;
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+
+        playerDirectory.start();
+        statusService.start();
+        getServer().getPluginManager().registerEvents(new PlayerSessionListener(playerDirectory, this::publishRosterChange), this);
+        registerCommands();
+        maintenanceTask = getServer().getScheduler().runTaskTimerAsynchronously(this, apiRoutes::prune, 20L * 60, 20L * 600);
+        printStartupBanner();
+    }
+
+    @Override
+    public void onDisable() {
+        if (maintenanceTask != null) {
+            maintenanceTask.cancel();
+            maintenanceTask = null;
+        }
+        if (webServer != null) {
+            webServer.stop();
+        }
+        if (liveEvents != null) {
+            liveEvents.close();
+        }
+        if (statusService != null) {
+            statusService.stop();
+        }
+        if (playerDirectory != null) {
+            playerDirectory.stop();
+        }
+        if (database != null) {
+            database.close();
+        }
+    }
+
+    private void publishRosterChange(UUID uuid) {
+        statusService.capture();
+        liveEvents.send("server.status", statusService.status());
+        liveEvents.send("players.changed", Map.of("uuid", uuid.toString()));
+    }
+
+    private void registerCommands() {
+        getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> {
+            LiteralCommandNode<CommandSourceStack> node = Commands.literal("playermanager")
+                    .requires(source -> source.getSender().hasPermission("playermanager.admin"))
+                    .executes(context -> {
+                        CommandSender sender = context.getSource().getSender();
+                        sender.sendMessage(Component.text("PlayerManager-Free panel: ", NamedTextColor.GRAY)
+                                .append(Component.text(panelUrl(), NamedTextColor.AQUA)));
+                        sender.sendMessage(Component.text("Use /playermanager code from the console to show the setup code.",
+                                NamedTextColor.GRAY));
+                        return 1;
+                    })
+                    .then(Commands.literal("code").executes(context -> {
+                        CommandSender sender = context.getSource().getSender();
+                        if (!(sender instanceof ConsoleCommandSender)) {
+                            sender.sendMessage(Component.text("Run /playermanager code from the server console.", NamedTextColor.RED));
+                            return 0;
+                        }
+                        String code = setupService.prepareCode();
+                        if (code == null) {
+                            sender.sendMessage(Component.text("The panel is already set up. No setup code is needed.", NamedTextColor.GRAY));
+                            return 0;
+                        }
+                        sender.sendMessage(Component.text("Panel setup code: ", NamedTextColor.GRAY)
+                                .append(Component.text(code, NamedTextColor.GREEN)));
+                        return 1;
+                    }))
+                    .build();
+            event.registrar().register(node, "PlayerManager-Free panel commands");
+        });
+    }
+
+    private void printStartupBanner() {
+        String line = "------------------------------------------------------------";
+        getLogger().info(line);
+        getLogger().info(" PlayerManager-Free " + getPluginMeta().getVersion() + " by aloramia");
+        getLogger().info(" Panel: " + panelUrl());
+        String code = setupService.prepareCode();
+        if (code != null) {
+            getLogger().info(" First-run setup code: " + code);
+            getLogger().info(" Open the panel and enter this code to create the owner account.");
+            getLogger().info(" Run /playermanager code in the console to show it again.");
+        }
+        getLogger().info(line);
+    }
+
+    private String panelUrl() {
+        if (!pluginConfig.publicUrl().isEmpty()) {
+            return pluginConfig.publicUrl();
+        }
+        return pluginConfig.displayUrl(webServer == null ? pluginConfig.port() : webServer.port());
+    }
+}

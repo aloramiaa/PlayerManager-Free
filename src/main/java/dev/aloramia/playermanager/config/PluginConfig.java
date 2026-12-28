@@ -1,0 +1,63 @@
+package dev.aloramia.playermanager.config;
+
+import org.bukkit.configuration.file.FileConfiguration;
+
+import java.time.Duration;
+
+public record PluginConfig(
+        String bindAddress,
+        int port,
+        Duration sessionDuration,
+        boolean secureCookies,
+        String publicUrl,
+        boolean skinsEnabled,
+        Duration skinCacheDuration,
+        int playtimeCheckpointSeconds
+) {
+
+    public static PluginConfig from(FileConfiguration config) {
+        String bind = config.getString("web.bind", "127.0.0.1").trim();
+        if (bind.isEmpty()) {
+            bind = "127.0.0.1";
+        }
+
+        int port = config.getInt("web.port", 8080);
+        if (port < 0 || port > 65535) {
+            throw new IllegalArgumentException("web.port must be between 0 and 65535");
+        }
+
+        int sessionHours = Math.max(1, config.getInt("web.session-hours", 12));
+        int skinHours = Math.max(1, config.getInt("skins.cache-hours", 24));
+        int checkpoint = Math.clamp(config.getInt("playtime-checkpoint-seconds", 60), 10, 3600);
+        String publicUrl = config.getString("web.public-url", "").trim();
+        while (publicUrl.endsWith("/")) {
+            publicUrl = publicUrl.substring(0, publicUrl.length() - 1);
+        }
+
+        return new PluginConfig(
+                bind,
+                port,
+                Duration.ofHours(sessionHours),
+                config.getBoolean("web.secure-cookies", false),
+                publicUrl,
+                config.getBoolean("skins.enabled", true),
+                Duration.ofHours(skinHours),
+                checkpoint
+        );
+    }
+
+    public String displayUrl() {
+        return displayUrl(port);
+    }
+
+    public String displayUrl(int actualPort) {
+        if (!publicUrl.isEmpty()) {
+            return publicUrl;
+        }
+        String host = switch (bindAddress) {
+            case "0.0.0.0", "::", "127.0.0.1", "::1" -> "localhost";
+            default -> bindAddress.contains(":") ? "[" + bindAddress + "]" : bindAddress;
+        };
+        return "http://" + host + ":" + actualPort;
+    }
+}
