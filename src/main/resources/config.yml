@@ -1,0 +1,27 @@
+# PlayerManager-Free
+# A player management panel for Paper servers, by aloramia.
+
+web:
+  # Address the panel listens on. Keep this on 127.0.0.1 and put a reverse
+  # proxy with HTTPS in front of it if you need remote access.
+  bind: "127.0.0.1"
+  port: 8080
+
+  # How long panel logins stay valid.
+  session-hours: 12
+
+  # Set to true when the panel is served over HTTPS (directly or by a proxy).
+  secure-cookies: false
+
+  # Optional address shown in the console and in the panel. Leave empty to
+  # derive it from bind and port.
+  public-url: ""
+
+skins:
+  # Fetch and cache player skins for heads and the 3D model. Skins are looked
+  # up from Mojang only on online-mode servers.
+  enabled: true
+  cache-hours: 24
+
+# Seconds between player playtime checkpoints while someone is online.
+playtime-checkpoint-seconds: 60

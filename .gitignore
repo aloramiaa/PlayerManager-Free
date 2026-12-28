@@ -1,0 +1,24 @@
+.gradle/
+build/
+out/
+.idea/
+*.iml
+.vscode/
+*.log
+
+# Local test server and runtime files
+/.server/
+/run/
+/plugins/
+/logs/
+/world*/
+/backups/
+
+# Reference-only material kept on disk
+/inspo/
+
+# Local environment
+.env
+*.db
+*.db-shm
+*.db-wal
