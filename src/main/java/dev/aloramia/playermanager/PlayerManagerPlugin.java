@@ -5,6 +5,12 @@ import dev.aloramia.playermanager.auth.AuthService;
 import dev.aloramia.playermanager.auth.SetupService;
 import dev.aloramia.playermanager.config.PluginConfig;
 import dev.aloramia.playermanager.db.Database;
+import dev.aloramia.playermanager.moderation.AuditService;
+import dev.aloramia.playermanager.moderation.ModerationListener;
+import dev.aloramia.playermanager.moderation.ModerationService;
+import dev.aloramia.playermanager.moderation.PlayerIpRepository;
+import dev.aloramia.playermanager.moderation.PunishmentService;
+import dev.aloramia.playermanager.moderation.StaffNoteService;
 import dev.aloramia.playermanager.player.PlayerDirectory;
 import dev.aloramia.playermanager.player.PlayerSessionListener;
 import dev.aloramia.playermanager.server.ServerStatusService;
@@ -36,6 +42,11 @@ public final class PlayerManagerPlugin extends JavaPlugin {
     private PlayerDirectory playerDirectory;
     private ServerStatusService statusService;
     private SkinService skinService;
+    private PunishmentService punishmentService;
+    private AuditService auditService;
+    private StaffNoteService noteService;
+    private PlayerIpRepository ipRepository;
+    private ModerationService moderationService;
     private LiveEvents liveEvents;
     private ApiRoutes apiRoutes;
     private WebServer webServer;
@@ -76,6 +87,14 @@ public final class PlayerManagerPlugin extends JavaPlugin {
                 pluginConfig.skinCacheDuration(),
                 getLogger());
 
+        punishmentService = new PunishmentService(database);
+        auditService = new AuditService(database);
+        noteService = new StaffNoteService(database);
+        ipRepository = new PlayerIpRepository(database);
+        moderationService = new ModerationService(this, punishmentService, auditService, noteService,
+                ipRepository, playerDirectory, this::publishRosterChange);
+        moderationService.start();
+
         Router router = new Router(authService);
         apiRoutes = new ApiRoutes(authService, setupService, playerDirectory, skinService, statusService, liveEvents, pluginConfig);
         apiRoutes.register(router);
@@ -96,6 +115,8 @@ public final class PlayerManagerPlugin extends JavaPlugin {
         playerDirectory.start();
         statusService.start();
         getServer().getPluginManager().registerEvents(new PlayerSessionListener(playerDirectory, this::publishRosterChange), this);
+        getServer().getPluginManager().registerEvents(
+                new ModerationListener(this, punishmentService, ipRepository), this);
         registerCommands();
         maintenanceTask = getServer().getScheduler().runTaskTimerAsynchronously(this, apiRoutes::prune, 20L * 60, 20L * 600);
         printStartupBanner();

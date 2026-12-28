@@ -122,6 +122,23 @@ class PunishmentServiceTest {
     }
 
     @Test
+    void ipBanChecksRespectRevocationAndExpiry() {
+        long now = 1_000_000L;
+        assertFalse(punishments.hasActiveIpBan(UUID, now));
+
+        long permanent = punishments.create(PunishmentType.IP_BAN, UUID, "Alice", "alt abuse", 1L, "staff", now, null);
+        assertTrue(punishments.hasActiveIpBan(UUID, now));
+
+        long temporary = punishments.create(PunishmentType.IP_BAN, "other-uuid", "Bob", "soft", 1L, "staff", now, now + 5000);
+        assertTrue(punishments.hasActiveIpBan("other-uuid", now + 4999));
+        assertFalse(punishments.hasActiveIpBan("other-uuid", now + 5000));
+
+        assertTrue(punishments.revoke(permanent, "aloramia", now + 10_000));
+        assertFalse(punishments.hasActiveIpBan(UUID, now + 10_001));
+        assertFalse(punishments.revoke(temporary, "aloramia", now + 20_000));
+    }
+
+    @Test
     void muteCacheTracksActiveMutes() {
         long now = 1_000_000L;
         assertFalse(punishments.isMuted(UUID, now));

@@ -72,6 +72,13 @@ public final class ModerationService {
         punishments.loadMuteCache(System.currentTimeMillis());
     }
 
+    /**
+     * Formats an expiry timestamp for player facing messages.
+     */
+    public static String formatExpiry(long epochMillis) {
+        return EXPIRY_FORMAT.format(Instant.ofEpochMilli(epochMillis));
+    }
+
     // ---------------------------------------------------------------- actions
 
     public void kick(SessionContext actor, String targetUuid, String reason) {
@@ -333,7 +340,6 @@ public final class ModerationService {
         audit.record(actor.account().id(), staffName(actor),
                 enabled ? "moderation.whitelist.enabled" : "moderation.whitelist.disabled",
                 null, null, detail("enabled", enabled));
-        onRosterChange.accept(null);
     }
 
     // ------------------------------------------------------------------ notes

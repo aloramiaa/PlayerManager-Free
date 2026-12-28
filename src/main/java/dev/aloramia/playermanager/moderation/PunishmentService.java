@@ -108,6 +108,24 @@ public final class PunishmentService {
         });
     }
 
+    /**
+     * Whether the player has an active IP ban. Used by the join check that
+     * matches a connecting address against banned addresses.
+     */
+    public boolean hasActiveIpBan(String targetUuid, long now) {
+        return database.with(connection -> {
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "SELECT 1 FROM punishments WHERE target_uuid = ? AND type = 'IP_BAN' "
+                            + "AND " + ACTIVE_CONDITION + " LIMIT 1")) {
+                statement.setString(1, targetUuid);
+                statement.setLong(2, now);
+                try (ResultSet result = statement.executeQuery()) {
+                    return result.next();
+                }
+            }
+        });
+    }
+
     public List<Punishment> activeIpBans(long now) {
         return query("SELECT * FROM punishments WHERE type = 'IP_BAN' AND " + ACTIVE_CONDITION
                 + " ORDER BY created_at DESC", now);
