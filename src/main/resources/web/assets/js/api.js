@@ -87,4 +87,37 @@ export const api = {
     return request(`/api/players?${params.toString()}`);
   },
   player: (uuid) => request(`/api/players/${encodeURIComponent(uuid)}`),
+
+  kick: (uuid, reason) => request(`/api/players/${encodeURIComponent(uuid)}/kick`, { method: 'POST', body: { reason } }),
+  warn: (uuid, reason) => request(`/api/players/${encodeURIComponent(uuid)}/warn`, { method: 'POST', body: { reason } }),
+  mute: (uuid, reason, durationMinutes) => request(`/api/players/${encodeURIComponent(uuid)}/mute`, { method: 'POST', body: { reason, durationMinutes } }),
+  unmute: (uuid) => request(`/api/players/${encodeURIComponent(uuid)}/mute`, { method: 'DELETE' }),
+  ban: (uuid, reason, durationMinutes) => request(`/api/players/${encodeURIComponent(uuid)}/ban`, { method: 'POST', body: { reason, durationMinutes } }),
+  ipBan: (uuid, reason) => request(`/api/players/${encodeURIComponent(uuid)}/ipban`, { method: 'POST', body: { reason } }),
+  pardon: (uuid) => request(`/api/players/${encodeURIComponent(uuid)}/pardon`, { method: 'POST' }),
+  setOperator: (uuid, operator) => request(`/api/players/${encodeURIComponent(uuid)}/operator`, { method: 'POST', body: { operator } }),
+  setWhitelisted: (uuid, whitelisted) => request(`/api/players/${encodeURIComponent(uuid)}/whitelist`, { method: 'POST', body: { whitelisted } }),
+  setWhitelistEnabled: (enabled) => request('/api/server/whitelist', { method: 'PUT', body: { enabled } }),
+
+  punishments: (uuid) => request(`/api/players/${encodeURIComponent(uuid)}/punishments`),
+  notes: (uuid) => request(`/api/players/${encodeURIComponent(uuid)}/notes`),
+  addNote: (uuid, body) => request(`/api/players/${encodeURIComponent(uuid)}/notes`, { method: 'POST', body: { body } }),
+  deleteNote: (id) => request(`/api/notes/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  playerIp: (uuid) => request(`/api/players/${encodeURIComponent(uuid)}/ip`),
+  revokePunishment: (id) => request(`/api/punishments/${encodeURIComponent(id)}/revoke`, { method: 'POST' }),
+  activePunishments: () => request('/api/moderation/active'),
+  audit: ({ target = '', action = '', page = 1, pageSize = 20 } = {}) => {
+    const params = new URLSearchParams();
+    if (target) {
+      params.set('target', target);
+    }
+    if (action) {
+      params.set('action', action);
+    }
+    if (page > 1) {
+      params.set('page', String(page));
+    }
+    params.set('pageSize', String(pageSize));
+    return request(`/api/audit?${params.toString()}`);
+  },
 };

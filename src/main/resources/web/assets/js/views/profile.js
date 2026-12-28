@@ -1,7 +1,17 @@
 import { api } from '../api.js';
-import { escapeHtml, toast } from '../dom.js';
+import { escapeHtml, setButtonBusy, toast } from '../dom.js';
 import { formatDate, formatDateTime, formatNumber, formatPlaytime, isUuid, pingQuality, relativeTime } from '../format.js';
 import { icon } from '../icons.js';
+import { openDialog, openModerationDialog } from '../modal.js';
+import {
+  can,
+  canRevokePunishment,
+  MODERATION_PERMISSIONS,
+  noteEmpty,
+  noteRow,
+  punishmentEmpty,
+  punishmentRow,
+} from './moderation-ui.js';
 
 async function copyToClipboard(text) {
   try {
@@ -73,7 +83,7 @@ function flagRow(iconName, label, active, tone, description) {
   </div>`;
 }
 
-function profileHtml(player) {
+function profileHtml(player, lastIp) {
   const uuid = player.uuid;
   const encodedUuid = encodeURIComponent(uuid);
   const flags = flagPills(player);
@@ -107,6 +117,7 @@ function profileHtml(player) {
     ['Operator', player.op ? 'Yes' : 'No'],
     ['Whitelisted', player.whitelisted ? 'Yes' : 'No'],
     ['Banned', player.banned ? 'Yes' : 'No'],
+    ['Last IP', lastIp ? `<code class="detail-code">${escapeHtml(lastIp)}</code>` : 'Not recorded yet'],
     ['First seen', player.firstSeen ? escapeHtml(formatDateTime(player.firstSeen)) : 'Unknown'],
     ['Last seen', player.online ? 'Online now' : player.lastSeen ? escapeHtml(formatDateTime(player.lastSeen)) : 'Never'],
   ];
@@ -141,6 +152,8 @@ function profileHtml(player) {
       ${lastSeenCard}
     </div>
 
+    <div id="actions-slot"></div>
+
     <div class="profile-grid">
       <section class="panel" aria-labelledby="account-details-heading">
         <header class="panel__header">
@@ -166,9 +179,34 @@ function profileHtml(player) {
           ${flagRow('star', 'Whitelisted', player.whitelisted, 'whitelisted', 'Allowed on a whitelisted server')}
           ${flagRow('ban', 'Banned', player.banned, 'banned', 'Blocked from joining')}
         </div>
+        <div id="access-actions-slot"></div>
         <footer class="panel__footer panel__footnote">
           ${icon('info', 15)}<span>This page refreshes automatically while it is open.</span>
         </footer>
+      </section>
+    </div>
+
+    <div class="moderation-grid">
+      <section class="panel" aria-labelledby="punishments-heading">
+        <header class="panel__header">
+          <div>
+            <h2 class="panel__title" id="punishments-heading">Punishments</h2>
+            <p class="panel__subtitle">Every ban, mute and warning on record for this player.</p>
+          </div>
+          <div id="punishments-count"></div>
+        </header>
+        <div class="punishment-list" id="punishments-body"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="notes-heading">
+        <header class="panel__header">
+          <div>
+            <h2 class="panel__title" id="notes-heading">Staff notes</h2>
+            <p class="panel__subtitle">Private notes, only visible to panel staff.</p>
+          </div>
+        </header>
+        <div id="notes-form-slot"></div>
+        <div class="note-list" id="notes-body"></div>
       </section>
     </div>
   `;
@@ -209,19 +247,26 @@ function emptyState({ iconName, title, message, actionHtml }) {
   </div>`;
 }
 
+const JOIN_BAN_TYPES = new Set(['BAN', 'TEMP_BAN', 'IP_BAN']);
+
 export function mountProfile(root, ctx) {
   const rawUuid = ctx.params.uuid || '';
   const uuid = rawUuid.toLowerCase();
   const uuidValid = isUuid(uuid);
   const backUrl = ctx.playersUrl();
+  const account = ctx.state.session?.account;
 
   let disposed = false;
   let requestId = 0;
   let refreshTimer = null;
   let player = null;
+  let punishments = [];
+  let notes = [];
+  let lastIp = null;
   let loading = true;
   let error = null;
   let notFound = false;
+  let moderationKey = '';
 
   root.innerHTML = `
     <div class="profile-topbar">
@@ -237,6 +282,115 @@ export function mountProfile(root, ctx) {
   const setRefreshing = (refreshing) => {
     refreshButton.classList.toggle('is-spinning', refreshing);
     refreshButton.disabled = refreshing;
+  };
+
+  // ------------------------------------------------------------ moderation UI
+
+  const hasActiveBan = () => player?.banned
+    || punishments.some((punishment) => JOIN_BAN_TYPES.has(punishment.type) && punishment.state === 'ACTIVE');
+
+  const actionBarHtml = () => {
+    if (!player) {
+      return '';
+    }
+    const buttons = [];
+    const push = (permission, action, iconName, label, { show = true, danger = false } = {}) => {
+      if (!can(account, permission) || !show) {
+        return;
+      }
+      buttons.push(`<button type="button" class="btn btn--sm ${danger ? 'btn--danger-soft' : 'btn--secondary'}" data-action="${action}">
+        ${icon(iconName, 15)}<span>${label}</span>
+      </button>`);
+    };
+    push(MODERATION_PERMISSIONS.kick, 'mod-kick', 'logout', 'Kick', { show: player.online });
+    push(MODERATION_PERMISSIONS.warn, 'mod-warn', 'alert', 'Warn');
+    push(MODERATION_PERMISSIONS.mute, 'mod-mute', 'message-off', 'Mute');
+    push(MODERATION_PERMISSIONS.ban, 'mod-ban', 'ban', 'Ban', { danger: true });
+    push(MODERATION_PERMISSIONS.ipBan, 'mod-ipban', 'globe', 'IP ban', { danger: true });
+    push(MODERATION_PERMISSIONS.pardon, 'mod-pardon', 'undo', 'Pardon', { show: hasActiveBan() });
+    if (buttons.length === 0) {
+      return '';
+    }
+    return `<section class="panel mod-actions" aria-label="Moderation actions">
+      <div class="mod-actions__label">${icon('shield', 15)}<span>Moderate ${escapeHtml(player.name)}</span></div>
+      <div class="mod-actions__buttons">${buttons.join('')}</div>
+    </section>`;
+  };
+
+  const accessActionsHtml = () => {
+    if (!player) {
+      return '';
+    }
+    const buttons = [];
+    if (can(account, MODERATION_PERMISSIONS.op)) {
+      buttons.push(`<button type="button" class="btn btn--secondary btn--sm" data-action="mod-op">
+        ${icon('crown', 14)}<span>${player.op ? 'Remove operator' : 'Make operator'}</span>
+      </button>`);
+    }
+    if (can(account, MODERATION_PERMISSIONS.whitelist)) {
+      buttons.push(`<button type="button" class="btn btn--secondary btn--sm" data-action="mod-whitelist">
+        ${icon('star', 14)}<span>${player.whitelisted ? 'Remove from whitelist' : 'Add to whitelist'}</span>
+      </button>`);
+    }
+    if (buttons.length === 0) {
+      return '';
+    }
+    return `<div class="access-actions">${buttons.join('')}</div>`;
+  };
+
+  const punishmentsHtml = () => {
+    if (punishments.length === 0) {
+      return punishmentEmpty('No punishments recorded for this player.');
+    }
+    return punishments
+      .map((punishment) => punishmentRow(punishment, { revoke: canRevokePunishment(account) }))
+      .join('');
+  };
+
+  const notesFormHtml = () => {
+    if (!can(account, MODERATION_PERMISSIONS.notes)) {
+      return '';
+    }
+    return `<form class="note-form" data-note-form>
+      <textarea class="input input--area" name="body" rows="2" placeholder="Write a note for other staff…" aria-label="New staff note"></textarea>
+      <button type="submit" class="btn btn--primary btn--sm" data-action="add-note">${icon('note', 14)}<span>Add note</span></button>
+    </form>`;
+  };
+
+  const notesHtml = () => {
+    if (notes.length === 0) {
+      return noteEmpty();
+    }
+    return notes.map((note) => noteRow(note, { canDelete: can(account, MODERATION_PERMISSIONS.notes) })).join('');
+  };
+
+  const renderModeration = () => {
+    const actionsSlot = root.querySelector('#actions-slot');
+    const accessSlot = root.querySelector('#access-actions-slot');
+    const punishmentsBody = root.querySelector('#punishments-body');
+    const punishmentsCount = root.querySelector('#punishments-count');
+    const notesFormSlot = root.querySelector('#notes-form-slot');
+    const notesBody = root.querySelector('#notes-body');
+    if (!actionsSlot || !punishmentsBody) {
+      return;
+    }
+    actionsSlot.innerHTML = actionBarHtml();
+    if (accessSlot) {
+      accessSlot.innerHTML = accessActionsHtml();
+    }
+    punishmentsBody.innerHTML = punishmentsHtml();
+    if (punishmentsCount) {
+      const active = punishments.filter((punishment) => punishment.state === 'ACTIVE').length;
+      punishmentsCount.innerHTML = active > 0
+        ? `<span class="chip chip--sm chip--danger">${active} active</span>`
+        : '';
+    }
+    if (notesFormSlot) {
+      notesFormSlot.innerHTML = notesFormHtml();
+    }
+    if (notesBody) {
+      notesBody.innerHTML = notesHtml();
+    }
   };
 
   const renderBody = () => {
@@ -268,7 +422,24 @@ export function mountProfile(root, ctx) {
       return;
     }
     if (player) {
-      body.innerHTML = profileHtml(player);
+      body.innerHTML = profileHtml(player, lastIp);
+      renderModeration();
+    }
+  };
+
+  const moderationSnapshot = () => JSON.stringify({
+    standing: player ? [player.online, player.op, player.whitelisted, player.banned] : null,
+    punishments,
+    notes,
+    lastIp,
+  });
+
+  const captureNoteDraft = () => root.querySelector('[data-note-form] [name="body"]')?.value || '';
+
+  const restoreNoteDraft = (draft) => {
+    const textarea = root.querySelector('[data-note-form] [name="body"]');
+    if (textarea && draft) {
+      textarea.value = draft;
     }
   };
 
@@ -280,6 +451,7 @@ export function mountProfile(root, ctx) {
       return;
     }
     const request = ++requestId;
+    const draft = quiet ? captureNoteDraft() : '';
     if (quiet && player) {
       setRefreshing(true);
     } else {
@@ -288,17 +460,27 @@ export function mountProfile(root, ctx) {
       renderBody();
     }
     try {
-      const data = await api.player(uuid);
+      const [data, punishmentData, noteData, ipData] = await Promise.all([
+        api.player(uuid),
+        api.punishments(uuid).catch(() => []),
+        api.notes(uuid).catch(() => []),
+        api.playerIp(uuid).catch(() => ({ ip: null })),
+      ]);
       if (request !== requestId || disposed) {
         return;
       }
       player = data;
+      punishments = punishmentData;
+      notes = noteData;
+      lastIp = ipData?.ip || null;
       loading = false;
       error = null;
       notFound = false;
       setRefreshing(false);
       ctx.setTitle(player.name);
       renderBody();
+      restoreNoteDraft(draft);
+      moderationKey = moderationSnapshot();
     } catch (err) {
       if (request !== requestId || disposed) {
         return;
@@ -339,18 +521,236 @@ export function mountProfile(root, ctx) {
     }
   };
 
+  // ------------------------------------------------------------ moderation actions
+
+  const afterAction = () => {
+    load({ quiet: true });
+  };
+
+  const runAction = ({ title, subtitle, confirmLabel, danger = false, withDuration = false, successMessage, call }) => {
+    openModerationDialog({
+      title,
+      subtitle: subtitle || `Action against ${player?.name || 'this player'}.`,
+      confirmLabel,
+      danger,
+      withDuration,
+      onSubmit: async ({ reason, durationMinutes }) => {
+        try {
+          await call(reason, durationMinutes);
+          toast(successMessage, 'success');
+          afterAction();
+          return false;
+        } catch (err) {
+          if (err.status !== 401) {
+            toast(err.message, 'danger');
+          }
+          return true;
+        }
+      },
+    });
+  };
+
+  const confirmAction = ({ title, message, confirmLabel, danger = false, call, successMessage }) => {
+    openDialog({
+      title,
+      subtitle: player?.name || '',
+      confirmLabel,
+      danger,
+      bodyHtml: `<p class="modal-paragraph">${escapeHtml(message)}</p>`,
+      onSubmit: async () => {
+        try {
+          await call();
+          toast(successMessage, 'success');
+          afterAction();
+          return false;
+        } catch (err) {
+          if (err.status !== 401) {
+            toast(err.message, 'danger');
+          }
+          return true;
+        }
+      },
+    });
+  };
+
+  const handleModerationAction = (name) => {
+    if (!player) {
+      return;
+    }
+    if (name === 'mod-kick') {
+      runAction({
+        title: `Kick ${player.name}`,
+        confirmLabel: 'Kick player',
+        danger: true,
+        successMessage: `${player.name} was kicked.`,
+        call: (reason) => api.kick(uuid, reason),
+      });
+    } else if (name === 'mod-warn') {
+      runAction({
+        title: `Warn ${player.name}`,
+        confirmLabel: 'Send warning',
+        successMessage: 'Warning recorded.',
+        call: (reason) => api.warn(uuid, reason),
+      });
+    } else if (name === 'mod-mute') {
+      runAction({
+        title: `Mute ${player.name}`,
+        confirmLabel: 'Mute player',
+        withDuration: true,
+        successMessage: 'Mute applied.',
+        call: (reason, durationMinutes) => api.mute(uuid, reason, durationMinutes),
+      });
+    } else if (name === 'mod-ban') {
+      runAction({
+        title: `Ban ${player.name}`,
+        confirmLabel: 'Ban player',
+        danger: true,
+        withDuration: true,
+        successMessage: 'Ban applied.',
+        call: (reason, durationMinutes) => api.ban(uuid, reason, durationMinutes),
+      });
+    } else if (name === 'mod-ipban') {
+      runAction({
+        title: `IP ban ${player.name}`,
+        confirmLabel: 'IP ban player',
+        danger: true,
+        successMessage: 'IP ban applied. Accounts seen from this address will be blocked.',
+        call: (reason) => api.ipBan(uuid, reason),
+      });
+    } else if (name === 'mod-pardon') {
+      confirmAction({
+        title: `Pardon ${player.name}`,
+        message: 'This lifts every active ban for this player. The record stays in the history.',
+        confirmLabel: 'Pardon',
+        successMessage: 'Bans lifted.',
+        call: () => api.pardon(uuid),
+      });
+    } else if (name === 'mod-op') {
+      confirmAction({
+        title: player.op ? 'Remove operator' : 'Grant operator',
+        message: player.op
+          ? `${player.name} will lose operator rights on this server.`
+          : `${player.name} will be able to use operator commands on this server.`,
+        confirmLabel: player.op ? 'Remove operator' : 'Make operator',
+        danger: Boolean(player.op),
+        successMessage: player.op ? 'Operator removed.' : 'Operator granted.',
+        call: () => api.setOperator(uuid, !player.op),
+      });
+    } else if (name === 'mod-whitelist') {
+      confirmAction({
+        title: player.whitelisted ? 'Remove from whitelist' : 'Add to whitelist',
+        message: player.whitelisted
+          ? `${player.name} will not be able to join while the whitelist is enabled.`
+          : `${player.name} will be able to join while the whitelist is enabled.`,
+        confirmLabel: player.whitelisted ? 'Remove' : 'Add',
+        danger: Boolean(player.whitelisted),
+        successMessage: player.whitelisted ? 'Removed from whitelist.' : 'Added to whitelist.',
+        call: () => api.setWhitelisted(uuid, !player.whitelisted),
+      });
+    }
+  };
+
+  const revokePunishment = (id) => {
+    const punishment = punishments.find((entry) => entry.id === id);
+    openDialog({
+      title: 'Revoke punishment',
+      subtitle: punishment ? `${punishment.typeLabel} for ${punishment.targetName}` : '',
+      confirmLabel: 'Revoke',
+      bodyHtml: '<p class="modal-paragraph">The punishment stays in the history marked as revoked, and the player can act again right away.</p>',
+      onSubmit: async () => {
+        try {
+          await api.revokePunishment(id);
+          toast('Punishment revoked.', 'success');
+          afterAction();
+          return false;
+        } catch (err) {
+          if (err.status !== 401) {
+            toast(err.message, 'danger');
+          }
+          return true;
+        }
+      },
+    });
+  };
+
+  const addNote = async (form) => {
+    const textarea = form.querySelector('[name="body"]');
+    const button = form.querySelector('[data-action="add-note"]');
+    const text = textarea.value.trim();
+    if (!text) {
+      toast('Write something first.', 'danger');
+      textarea.focus();
+      return;
+    }
+    setButtonBusy(button, true, 'Adding…');
+    try {
+      await api.addNote(uuid, text);
+      textarea.value = '';
+      toast('Note added.', 'success');
+      notes = await api.notes(uuid).catch(() => notes);
+      moderationKey = moderationSnapshot();
+      renderModeration();
+    } catch (err) {
+      if (err.status !== 401) {
+        toast(err.message, 'danger');
+      }
+    } finally {
+      if (button.isConnected) {
+        setButtonBusy(button, false);
+      }
+    }
+  };
+
+  const deleteNote = (id) => {
+    openDialog({
+      title: 'Delete note',
+      confirmLabel: 'Delete',
+      danger: true,
+      bodyHtml: '<p class="modal-paragraph">This note will be removed for everyone. This cannot be undone.</p>',
+      onSubmit: async () => {
+        try {
+          await api.deleteNote(id);
+          toast('Note deleted.', 'success');
+          afterAction();
+          return false;
+        } catch (err) {
+          if (err.status !== 401) {
+            toast(err.message, 'danger');
+          }
+          return true;
+        }
+      },
+    });
+  };
+
   const onClick = (event) => {
     const action = event.target.closest('[data-action]');
     if (!action) {
       return;
     }
-    if (action.dataset.action === 'refresh') {
-      load({ quiet: Boolean(player) });
-    } else if (action.dataset.action === 'retry') {
+    const name = action.dataset.action;
+    if (name === 'refresh') {
+      load({ quiet: true });
+    } else if (name === 'retry') {
       load();
-    } else if (action.dataset.action === 'copy-uuid') {
+    } else if (name === 'copy-uuid') {
       copyUuid(action);
+    } else if (name === 'revoke-punishment') {
+      revokePunishment(Number(action.dataset.id));
+    } else if (name === 'delete-note') {
+      deleteNote(Number(action.dataset.id));
+    } else if (name.startsWith('mod-')) {
+      handleModerationAction(name);
     }
+  };
+
+  const onSubmit = (event) => {
+    const form = event.target.closest('[data-note-form]');
+    if (!form) {
+      return;
+    }
+    event.preventDefault();
+    addNote(form);
   };
 
   const onPlayersEvent = (event) => {
@@ -363,6 +763,7 @@ export function mountProfile(root, ctx) {
   };
 
   root.addEventListener('click', onClick);
+  root.addEventListener('submit', onSubmit);
   window.addEventListener('pm:players', onPlayersEvent);
   const pollTimer = window.setInterval(() => {
     if (document.visibilityState === 'visible' && !loading && !notFound) {
@@ -379,6 +780,7 @@ export function mountProfile(root, ctx) {
     window.clearTimeout(refreshTimer);
     window.clearInterval(pollTimer);
     root.removeEventListener('click', onClick);
+    root.removeEventListener('submit', onSubmit);
     window.removeEventListener('pm:players', onPlayersEvent);
   };
 }
