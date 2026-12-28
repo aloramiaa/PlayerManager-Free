@@ -1,0 +1,143 @@
+# PlayerManager-Free
+
+A self-hosted player management panel for **Paper 26.3** servers, built by **aloramia**.
+
+PlayerManager-Free runs inside your Paper server and serves a private web panel on `127.0.0.1` by default. It ships with its own frontend assets, icons and fonts, so the panel works without any external CDN or telemetry.
+
+## Current features (v0.1.0)
+
+- First-run owner setup guarded by a one-time code printed in the server console
+- Panel accounts that are separate from Minecraft accounts, with PBKDF2 password hashing, hashed session tokens, `HttpOnly`/`SameSite=Strict` cookies and CSRF protection
+- Server overview: Paper build, Minecraft version, TPS, online/peak counts and uptime
+- Player directory with All, Online, Offline, Banned, Whitelisted and Operators filters
+- Search by player name or UUID
+- Player profiles with head, name, UUID, online status, flags, ping, playtime, first seen and last seen
+- Skin lookup and on-disk caching in online mode, with a generated placeholder head when no skin is available
+- Live updates over Server-Sent Events when players join or leave, with polling fallback
+- Dark, responsive dashboard for desktop and mobile
+
+Later releases add moderation, player actions, inventory editing, stats and extras (chat, audit log, backups, Discord alerts and `/report`).
+
+## Requirements
+
+- Paper **26.3** (tested with build `278-stable`)
+- Java **25**
+- A free TCP port for the panel (`8080` by default)
+
+## Install
+
+1. Build the plugin jar with `./gradlew build`, or use a release jar. The artifact is `build/libs/PlayerManager-Free-<version>.jar`.
+2. Copy the jar into your server's `plugins/` directory.
+3. Start the server once. The console prints the panel URL and a first-run setup code:
+
+   ```
+   [PlayerManager-Free]  PlayerManager-Free 0.1.0 by aloramia
+   [PlayerManager-Free]  Panel: http://localhost:8080
+   [PlayerManager-Free]  First-run setup code: XXXXX-XXXXX
+   ```
+
+4. Open the panel, enter the setup code, and create the owner account. The code stops working once the owner exists.
+5. The plugin creates `plugins/PlayerManager-Free/config.yml`, `data.db` and a `skins/` cache directory. Adjust `config.yml` and restart if needed.
+
+If you miss the setup code, run `/playermanager code` from the server console to show it again.
+
+## Commands and permissions
+
+| Command | Who can run it | Description |
+| --- | --- | --- |
+| `/playermanager` | Players with `playermanager.admin`, and the console | Shows the panel URL |
+| `/playermanager code` | Server console only | Shows the first-run setup code while setup is still open |
+
+`playermanager.admin` is an operator-level permission (ops and the console have it by default).
+
+## Configuration
+
+`plugins/PlayerManager-Free/config.yml`:
+
+```yaml
+web:
+  bind: "127.0.0.1"
+  port: 8080
+  session-hours: 12
+  secure-cookies: false
+  public-url: ""
+
+skins:
+  enabled: true
+  cache-hours: 24
+
+playtime-checkpoint-seconds: 60
+```
+
+| Key | Default | Notes |
+| --- | --- | --- |
+| `web.bind` | `127.0.0.1` | Keep on loopback and use a reverse proxy for remote access. |
+| `web.port` | `8080` | Panel listen port. |
+| `web.session-hours` | `12` | Lifetime of a panel login. |
+| `web.secure-cookies` | `false` | Set to `true` when the panel is served over HTTPS. |
+| `web.public-url` | `""` | Optional external URL shown in the console. |
+| `skins.enabled` | `true` | Fetch and cache player skins. |
+| `skins.cache-hours` | `24` | How long a cached skin is reused before refreshing. |
+| `playtime-checkpoint-seconds` | `60` | How often playtime is written to the database while players are online. |
+
+### HTTPS and reverse proxy
+
+The panel speaks plain HTTP and is meant to stay bound to `127.0.0.1`. If you expose it remotely, put it behind a reverse proxy with TLS, enable `web.secure-cookies`, and forward to `http://127.0.0.1:8080`.
+
+The live event stream (`/api/events`) is Server-Sent Events. Disable proxy buffering for it, for example with nginx:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_http_version 1.1;
+    proxy_buffering off;
+    proxy_read_timeout 1h;
+}
+```
+
+The plugin does not trust `X-Forwarded-For`, so login rate limits apply to the proxy's address unless you keep the panel local.
+
+## How data is tracked
+
+- **Peak players** is the highest concurrent player count seen since the plugin was installed. It is stored in `data.db` and survives restarts.
+- **Playtime** is accumulated while players are online, checkpointed every `playtime-checkpoint-seconds` and saved on quit and shutdown.
+- **First seen / last seen** come from Paper's player profiles on join and are synced from existing offline player data at startup.
+- **Skins** are fetched from Mojang in online-mode servers and cached in `plugins/PlayerManager-Free/skins/`. Offline-mode servers use generated placeholder heads.
+- Everything lives in `plugins/PlayerManager-Free/`. Nothing is written outside the plugin's data folder.
+
+## Development
+
+Requirements: Java 25. The Gradle wrapper downloads the rest.
+
+```bash
+./gradlew build        # compile, test, and build build/libs/PlayerManager-Free-<version>.jar
+./gradlew test         # run unit tests
+./gradlew shadowJar    # build only the plugin jar
+```
+
+Project layout:
+
+- `src/main/java/dev/aloramia/playermanager/` — plugin services, HTTP server, auth, player directory, skins
+- `src/main/resources/web/` — plain ES modules, CSS, local font and favicon
+- `src/main/resources/db/migrations/` — versioned SQLite migrations
+- `src/test/java/` — JUnit tests for hashing, sessions, setup codes, rate limits, migrations and skin logic
+- `icon-exports-x32/` — 1,920 item icons packaged into the jar with a generated index
+- `plan/` — feature specification and stage-by-stage build plan
+- `scripts/test-server.sh` — local Paper 26.3 test server helper
+
+A local Paper test server lives in the git-ignored `.server/` directory:
+
+```bash
+scripts/test-server.sh prepare   # download Paper 26.3 build 278 and install the current jar
+scripts/test-server.sh run       # prepare, then start the server (panel on :18080, game on :25575)
+```
+
+`PANEL_PORT`, `GAME_PORT` and `MEMORY` can override the defaults. The local test server runs in offline mode and is not meant for production.
+
+## Security notes
+
+- The panel has no default account. The first account can only be created with the console setup code.
+- Sessions use a random token stored in an `HttpOnly`, `SameSite=Strict` cookie. Only the token hash is kept in the database.
+- State-changing requests require the `X-CSRF-Token` header. The panel UI is served with a strict Content Security Policy and no inline scripts.
+- Login attempts and setup attempts are rate-limited.
+- Keep `web.bind` on `127.0.0.1` and terminate TLS at a reverse proxy when remote access is needed.
