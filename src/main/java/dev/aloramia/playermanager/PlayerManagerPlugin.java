@@ -17,6 +17,7 @@ import dev.aloramia.playermanager.server.ServerStatusService;
 import dev.aloramia.playermanager.skin.SkinService;
 import dev.aloramia.playermanager.web.ApiRoutes;
 import dev.aloramia.playermanager.web.LiveEvents;
+import dev.aloramia.playermanager.web.ModerationRoutes;
 import dev.aloramia.playermanager.web.Router;
 import dev.aloramia.playermanager.web.WebServer;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
@@ -98,6 +99,8 @@ public final class PlayerManagerPlugin extends JavaPlugin {
         Router router = new Router(authService);
         apiRoutes = new ApiRoutes(authService, setupService, playerDirectory, skinService, statusService, liveEvents, pluginConfig);
         apiRoutes.register(router);
+        new ModerationRoutes(moderationService, punishmentService, auditService, noteService,
+                ipRepository, statusService, liveEvents).register(router);
 
         webServer = new WebServer(pluginConfig.bindAddress(), pluginConfig.port(), router, getLogger());
         try {
