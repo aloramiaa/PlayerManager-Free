@@ -4,7 +4,7 @@ A self-hosted player management panel for **Paper 26.3** servers, built by **alo
 
 PlayerManager-Free runs inside your Paper server and serves a private web panel on `127.0.0.1` by default. It ships with its own frontend assets, icons and fonts, so the panel works without any external CDN or telemetry.
 
-## Current features (v0.2.0)
+## Current features (v0.3.0)
 
 - First-run owner setup guarded by a one-time code printed in the server console
 - Panel accounts that are separate from Minecraft accounts, with PBKDF2 password hashing, hashed session tokens, `HttpOnly`/`SameSite=Strict` cookies and CSRF protection
@@ -15,11 +15,15 @@ PlayerManager-Free runs inside your Paper server and serves a private web panel 
 - **Moderation**: kick, warn, mute, ban, temporary ban and IP ban with required reasons and optional durations
 - **Punishment history and staff notes** on every player profile, plus a moderation overview page with active punishments and a full audit log
 - **Enforcement**: join bans and IP bans block logins before the player loads, mutes cancel chat, and operator and whitelist membership can be managed from the panel
+- **Player actions**: message, teleport, gamemode, kill, heal, feed, give items (with icon search), add/clear potion effects, edit health/hunger/XP, clear inventory and wipe player data
+- Online players are updated immediately; eligible actions for offline players are queued and applied on their next join, with a visible queue and cancel buttons
+- **Wipe protection**: typed player-name confirmation and an automatic gzipped backup snapshot under `backups/` before anything changes
+- Live vitals strip on the profile (health, hunger, XP, gamemode, position and active effects)
 - Skin lookup and on-disk caching in online mode, with a generated placeholder head when no skin is available
 - Live updates over Server-Sent Events when players join or leave, with polling fallback
 - Dark, responsive dashboard for desktop and mobile
 
-Later releases add player actions, inventory editing, stats and extras (Discord alerts and `/report`).
+Later releases add inventory editing, stats and extras (Discord alerts and `/report`).
 
 ## Requirements
 
@@ -34,13 +38,13 @@ Later releases add player actions, inventory editing, stats and extras (Discord 
 3. Start the server once. The console prints the panel URL and a first-run setup code:
 
    ```
-   [PlayerManager-Free]  PlayerManager-Free 0.2.0 by aloramia
+   [PlayerManager-Free]  PlayerManager-Free 0.3.0 by aloramia
    [PlayerManager-Free]  Panel: http://localhost:8080
    [PlayerManager-Free]  First-run setup code: XXXXX-XXXXX
    ```
 
 4. Open the panel, enter the setup code, and create the owner account. The code stops working once the owner exists.
-5. The plugin creates `plugins/PlayerManager-Free/config.yml`, `data.db` and a `skins/` cache directory. Adjust `config.yml` and restart if needed.
+5. The plugin creates `plugins/PlayerManager-Free/config.yml`, `data.db`, a `skins/` cache directory and a `backups/` directory for wipe snapshots. Adjust `config.yml` and restart if needed.
 
 If you miss the setup code, run `/playermanager code` from the server console to show it again.
 
@@ -68,6 +72,22 @@ Every moderation endpoint checks its permission server-side, regardless of what 
 | `playermanager.moderation.op` | Granting and removing operator |
 | `playermanager.moderation.whitelist` | Whitelist membership and the server whitelist toggle |
 | `playermanager.moderation.notes` | Adding and deleting staff notes |
+
+### Action permissions
+
+| Permission | Allows |
+| --- | --- |
+| `playermanager.actions.message` | Sending a message to a player |
+| `playermanager.actions.teleport` | Teleporting to a world spawn or coordinates |
+| `playermanager.actions.gamemode` | Changing game mode |
+| `playermanager.actions.kill` | Killing an online player |
+| `playermanager.actions.heal` | Restoring health and clearing fire |
+| `playermanager.actions.feed` | Restoring hunger and saturation |
+| `playermanager.actions.give` | Giving items |
+| `playermanager.actions.effects` | Adding and clearing potion effects |
+| `playermanager.actions.vitals` | Editing health, hunger and XP level |
+| `playermanager.actions.inventory` | Clearing a player's inventory |
+| `playermanager.actions.wipe` | Wiping player data |
 
 ## Configuration
 
@@ -123,7 +143,9 @@ The plugin does not trust `X-Forwarded-For`, so login rate limits apply to the p
 - **First seen / last seen** come from Paper's player profiles on join and are synced from existing offline player data at startup.
 - **Skins** are fetched from Mojang in online-mode servers and cached in `plugins/PlayerManager-Free/skins/`. Offline-mode servers use generated placeholder heads.
 - **Punishments** are stored in `data.db` and are the source of truth for temporary expiry. Bans are also written to Paper's profile ban list so they stay visible to vanilla tooling, and IP bans are matched against the last address recorded for each player on join.
-- **The audit log** records every moderation action with actor, target and detail. It is append-only and shown on the moderation page.
+- **The audit log** records every moderation and player action with actor, target and detail. It is append-only and shown on the moderation page.
+- **Queued actions** are stored in `data.db` (`pending_actions`) until the player's next join, then replayed in order and marked applied or failed.
+- **Backups** are gzipped JSON snapshots in `plugins/PlayerManager-Free/backups/`, indexed in `data.db`. A queued wipe creates its placeholder index entry immediately and writes the snapshot just before the wipe runs on join.
 - Everything lives in `plugins/PlayerManager-Free/`. Nothing is written outside the plugin's data folder.
 
 ## Moderation behaviour
@@ -133,6 +155,16 @@ The plugin does not trust `X-Forwarded-For`, so login rate limits apply to the p
 - **Mutes** cancel chat messages; muted players get a notice when the mute is applied and a reminder when they try to speak.
 - **Kicks** require the player to be online and always carry a reason shown on the disconnect screen.
 - Revoking or pardoning lifts the ban in both the plugin's records and Paper's ban list, and keeps the record in history marked as revoked.
+
+## Player actions behaviour
+
+- Actions for **online** players apply immediately on the Paper main thread. **Offline** actions are validated, show an "applies on next join" notice in the panel, and are queued in request order for the next time the player joins.
+- **Kill** requires the player to be online. Every other action, including teleport, give, effects, vitals, clear inventory and wipe, can be queued for an offline player.
+- **Wipe player data** clears the inventory, armor, off-hand, ender chest, potion effects and XP; resets health, hunger, statistics and advancements; and returns the player to the overworld spawn. It keeps the account, punishments, staff notes, whitelist and operator status. The panel requires typing the player's name before the wipe can be submitted.
+- **Backups** are captured before a wipe changes anything, including for queued offline wipes (the snapshot is taken on join before the reset). Backup files live under `backups/` and the `backups` table tracks their status.
+- **Give item** validates the item and caps the amount at 2,304. Items that do not fit in the inventory drop at the player's feet.
+- **Potion effects** accept a duration of 1–604,800 seconds and a level shown 1-based in the panel (stored as amplifier 0-based).
+- Limits and the full request/response shapes are documented in [`docs/ACTIONS.md`](docs/ACTIONS.md) and [`docs/API.md`](docs/API.md).
 
 ## Development
 
@@ -149,7 +181,8 @@ Project layout:
 - `src/main/java/dev/aloramia/playermanager/` — plugin services, HTTP server, auth, player directory, skins
 - `src/main/resources/web/` — plain ES modules, CSS, local font and favicon
 - `src/main/resources/db/migrations/` — versioned SQLite migrations
-- `src/test/java/` — JUnit tests for hashing, sessions, setup codes, rate limits, migrations, skin logic and the moderation data layer
+- `src/test/java/` — JUnit tests for hashing, sessions, setup codes, rate limits, migrations, skin logic, moderation and action rules/queue/backup data layers
+- `docs/` — architecture, HTTP API, moderation and player action design notes
 - `icon-exports-x32/` — 1,920 item icons packaged into the jar with a generated index
 - `plan/` — feature specification and stage-by-stage build plan
 - `scripts/test-server.sh` — local Paper 26.3 test server helper

@@ -23,8 +23,10 @@ updated as stages land. Nothing here is shipped inside the plugin jar.
 - Helpers:
   - `scripts/test-server.sh prepare` (repo root) — downloads Paper, copies the
     built jar, writes eula/config.
-  - `/tmp/opencode/restart-server.sh` — stop via console FIFO, prepare, start,
-    wait for `Done (`. Console input: `printf 'cmd\n' > .server/console.in`.
+  - Start helper (recreated as needed): `/tmp/opencode/start-server.sh` keeps a
+    FIFO writer open and waits for `Done (`. Stop with `printf 'stop\n' >
+    .server/console.in`, then wait for the JVM to exit before `prepare`.
+    Console input: `printf 'cmd\n' > .server/console.in`.
 - API smoke testing: log in with curl, save the cookie jar and CSRF token:
 
   ```bash
@@ -50,17 +52,24 @@ updated as stages land. Nothing here is shipped inside the plugin jar.
 
 ## Bot harness (minecraft-protocol)
 
-- `/tmp/opencode/pmtest/bot.js` — join/spawn/kick observer for version 26.1.
-  Usage: `node bot.js <Name> <stayMs> [chatMessage]`.
-- **Limitation (verified):** a 26.1 bot can join, receive packets and log in,
-  but **any serverbound play packet** (chat, command) crashes ViaVersion
-  5.13.2 serverbound rewriting (`ACCEPT_TELEPORTATION` DecoderException) and
-  the server disconnects the bot ~1s after join. This is a ViaVersion/ViaBackwards
-  harness issue, not a plugin issue. Consequences:
-  - Chat/mute enforcement cannot be verified through the bot. Mute logic is
-    covered by unit tests (`PunishmentService.isMuted`) plus API-state checks.
+- Install `minecraft-protocol@1.68.0` in `/tmp/opencode/bot` (default version
+  26.1 connects to Paper 26.3 through Via). `/tmp/opencode/bot/join.js` is a
+  join-only observer: `node join.js <Name> <stayMs>` logs login, position,
+  system chat, kicked and error events. It sends no interactive play packets
+  and can stay online long enough to verify online actions, messages,
+  teleports, kill/wipe and queued replay on join. Kill it with SIGTERM to test
+  the offline transition.
+- **Limitation (verified):** a 26.1 client that sends serverbound play packets
+  (chat/commands/teleport accept in the earlier bot) crashes ViaVersion
+  5.13.2 serverbound rewriting (`ACCEPT_TELEPORTATION` DecoderException) ~1s
+  after join. This is a ViaVersion/ViaBackwards harness issue, not a plugin
+  issue. Consequences:
+  - Chat/mute enforcement and normal player input cannot be verified through
+    the bot; mute logic is covered by unit tests (`PunishmentService.isMuted`)
+    plus API-state checks.
   - Join bans, IP bans and kicks are fully verifiable (they happen before any
-    serverbound packet is needed).
+    serverbound packet is needed), and join-only bots verify server-to-client
+    messages/teleports and pending replay.
 - `packet_chat_message` (26.1 serverbound) fields: message, timestamp i64,
   salt i64, signature optional buffer<256>, offset varint, acknowledged
   buffer<3>, checksum u8. The format was correct; the crash is in Via.
@@ -83,7 +92,54 @@ updated as stages land. Nothing here is shipped inside the plugin jar.
 - Punishment states observed: ACTIVE → REVOKED after revoke/pardon; history
   keeps every record.
 
+## Verified Stage 3 behaviour (live, 2026-12-29)
+
+- API smoke: offline queue returns 202 with pendingId; kill offline returns 409
+  `player_not_online`; invalid item/wipe confirmation return 400; cancel pending
+  returns 204 and cancels the corresponding placeholder backup.
+- Live join-only bot join replayed queued actions in order (message, gamemode,
+  teleport, give, effects, vitals, feed, clear effects, clear inventory, wipe):
+  message arrived in chat, live context showed expected health/hunger/XP/mode/
+  position/effects, and pending rows moved to `APPLIED`.
+- Online actions applied immediately (200): message delivered, teleport moved
+  the player and logged a position packet, gamemode/heal/feed/vitals updated
+  live context, give added items (verified via console `data get entity Alice
+  Inventory`), clear inventory emptied it, effects add/clear changed the live
+  effects list, kill set health to 0, wipe revived/teleported and reset state.
+- Wipe backup verified: gzipped JSON in `backups/` captured inventory slots,
+  effects, location and vitals (XP level 7 → xpTotal 91); `backups` row status
+  ready. Offline queued wipe created placeholder (`queued`), then wrote the
+  snapshot on join before wiping.
+- Permissions hidden/enforced server-side; owner sees 12 tiles; kill disabled
+  offline in UI; offline banner and pending queue with cancel verified.
+- Browser e2e (Playwright-core + cached chromium-1260):
+  `/tmp/opencode/e2e/offline.mjs` (46 checks) and `online.mjs` (45 checks),
+  both green with zero console/page errors and no mobile horizontal overflow.
+
 ## Paper 26.3 API gotchas (verified)
+
+- `Player.setExperienceLevelAndProgress(int)` takes **total experience
+  points**, not a level — passing 9 produced level 1. For "set XP level" use
+  `setLevel(level)`, `setExp(0f)` and `setTotalExperience(totalForLevel)`
+  (classic formula capped to int).
+- `Player.setHealth(0)` kills immediately; the player stays online on the
+  death screen. `player.teleport(...)` on a dead player silently does not move
+  them, so wipe calls `player.spigot().respawn()` when `player.isDead()` before
+  resetting and teleporting (otherwise the overworld spawn teleport is lost).
+- `ItemStack.serializeAsBytes()` / `deserializeBytes()` exist and round-trip
+  into Base64 for backup snapshots.
+- `Player.setStatistic(statistic, 0)` works for UNTYPED stats; ITEM/BLOCK/ENTITY
+  stats need `setStatistic(statistic, Material/EntityType, 0)` and can throw
+  IllegalArgumentException for invalid combinations, so reset loops catch and
+  continue per entry.
+- `Registry.EFFECT` iteration and `Material.matchMaterial` need a live server
+  registry; pure unit tests for `ActionRules` must inject resolver functions
+  rather than touching Bukkit registries directly (test worker has no
+  RegistryAccess).
+- `Bukkit.getWorlds()` order is not guaranteed; wipe picks the first NORMAL
+  environment world for overworld spawn instead of `getWorlds().get(0)`.
+- `PlayerJoinEvent` pending replay one tick later worked in live tests; a
+  join-only bot received teleport position packets after spawn.
 
 - `Bukkit.banIP(String)` takes the address only; for reason + source use the
   raw-typed `Bukkit.getBanList(BanList.Type.IP)` (raw type resolves the
@@ -120,8 +176,13 @@ updated as stages land. Nothing here is shipped inside the plugin jar.
 
 - Unit tests: `./gradlew test` (JUnit 5, no server needed).
 - Build: `./gradlew clean test build` → `build/libs/PlayerManager-Free-<ver>.jar`.
-- Browser suite: `/tmp/opencode/pmtest/e2e.js` (Playwright, chromium). Run with
-  the test server up: `node e2e.js`. Writes screenshots to `/tmp/opencode/shots`
-  and a `summary.json`; exits non-zero on any console/page error or failed check.
-- The e2e asserts exact player counts (3 players: Alice/Bob/Charlie) — reset the
-  test server state (see above) before a clean run.
+- Stage 3 browser suites: `/tmp/opencode/e2e/offline.mjs` (queue actions,
+  pickers, dialogs, cancel, wipe confirmation, mobile overflow) and
+  `/tmp/opencode/e2e/online.mjs` (spawns the join-only bot, verifies queued
+  replay, live actions, offline transition, SSE refresh). Run offline first on
+  a clean pending queue, then online. Use a short wait (~80ms) after opening a
+  dialog before Playwright `fill()` — `openDialog` focuses inputs on the next
+  animation frame, which can race very fast fills.
+- Older Stage 1/2 e2e asserted exact player counts (3 players:
+  Alice/Bob/Charlie); reset the test server state (see above) before a clean
+  full-suite run.
