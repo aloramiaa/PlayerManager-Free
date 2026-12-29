@@ -1,76 +1,119 @@
+<div align="center">
+
 # PlayerManager-Free
 
-A self-hosted player management panel for **Paper 26.3** servers, built by **aloramia**.
+**A self-hosted player management panel for Paper 26.3 servers — built by [aloramia](https://github.com/aloramiaa).**
 
-PlayerManager-Free runs inside your Paper server and serves a private web panel on `127.0.0.1` by default. It ships with its own frontend assets, icons and fonts, so the panel works without any external CDN or telemetry.
+[![Paper](https://img.shields.io/badge/Paper-26.3-4b9cdb?style=flat-square)](https://papermc.io/)
+[![Java](https://img.shields.io/badge/Java-25-f89820?style=flat-square)](https://adoptium.net/)
+[![Version](https://img.shields.io/badge/version-0.3.0-7c7cf6?style=flat-square)](https://github.com/aloramiaa/PlayerManager-Free/releases)
 
-## Current features (v0.3.0)
+</div>
+
+PlayerManager-Free runs inside your Paper server and serves a private web panel from the plugin jar itself. No Node build step, no external CDN, no telemetry, and no `.dat` file editing — staff tools go through the Paper API so the server stays aware of every change.
+
+The first three releases cover the essentials: a secure panel with player profiles, a full moderation workflow, and player actions that work immediately for online players or queue cleanly for the next join.
+
+---
+
+## Contents
+
+- [Features](#features)
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [Permissions](#permissions)
+- [Configuration](#configuration)
+- [Player actions and backups](#player-actions-and-backups)
+- [Data and storage](#data-and-storage)
+- [HTTP API at a glance](#http-api-at-a-glance)
+- [Building from source](#building-from-source)
+- [Local test server](#local-test-server)
+- [Security](#security)
+- [Roadmap](#roadmap)
+
+## Features
+
+### Panel and player directory
 
 - First-run owner setup guarded by a one-time code printed in the server console
-- Panel accounts that are separate from Minecraft accounts, with PBKDF2 password hashing, hashed session tokens, `HttpOnly`/`SameSite=Strict` cookies and CSRF protection
-- Server overview: Paper build, Minecraft version, TPS, online/peak counts and uptime
-- Player directory with All, Online, Offline, Banned, Whitelisted and Operators filters
-- Search by player name or UUID
-- Player profiles with head, name, UUID, online status, flags, ping, playtime, first seen and last seen
-- **Moderation**: kick, warn, mute, ban, temporary ban and IP ban with required reasons and optional durations
-- **Punishment history and staff notes** on every player profile, plus a moderation overview page with active punishments and a full audit log
-- **Enforcement**: join bans and IP bans block logins before the player loads, mutes cancel chat, and operator and whitelist membership can be managed from the panel
-- **Player actions**: message, teleport, gamemode, kill, heal, feed, give items (with icon search), add/clear potion effects, edit health/hunger/XP, clear inventory and wipe player data
-- Online players are updated immediately; eligible actions for offline players are queued and applied on their next join, with a visible queue and cancel buttons
-- **Wipe protection**: typed player-name confirmation and an automatic gzipped backup snapshot under `backups/` before anything changes
-- Live vitals strip on the profile (health, hunger, XP, gamemode, position and active effects)
-- Skin lookup and on-disk caching in online mode, with a generated placeholder head when no skin is available
+- Panel accounts are separate from Minecraft accounts: PBKDF2 password hashing, hashed session tokens, `HttpOnly` / `SameSite=Strict` cookies and CSRF protection
+- Server overview with Paper build, Minecraft version, TPS, uptime, online count and peak players
+- Searchable player directory with All, Online, Offline, Banned, Whitelisted and Operators filters
+- Player profiles with head, name, UUID, status, flags, ping, playtime, first seen and last seen
+- Skin lookup and on-disk caching in online mode, with generated placeholder heads when no skin is available
 - Live updates over Server-Sent Events when players join or leave, with polling fallback
-- Dark, responsive dashboard for desktop and mobile
+- Dark, responsive layout that works on desktop and phone
 
-Later releases add inventory editing, stats and extras (Discord alerts and `/report`).
+### Moderation
+
+- Kick, warn, mute, temporary ban, permanent ban and IP ban — every action needs a reason
+- Punishment history with `ACTIVE`, `EXPIRED` and `REVOKED` states on each profile
+- Private staff notes per player
+- Moderation overview page with active punishments and the full audit log
+- Join enforcement for bans and IP bans, chat cancellation for mutes
+- Operator and whitelist management, including an on/off switch for the server whitelist
+
+### Player actions
+
+- **Communication:** message
+- **Position & state:** teleport to world spawn or coordinates, game mode, heal, feed, edit health / hunger / XP level
+- **Items & effects:** give items with an icon-backed search picker, add potion effects, clear effects, clear inventory
+- **Danger zone:** kill (online only) and wipe player data
+- Online players are updated immediately; eligible offline actions are queued in request order and replayed one tick after they next join
+- The profile panel shows a live vitals strip while the player is online and a "Queued for next join" list with cancel buttons while offline
+- Wipe requires typing the player's name and writes a gzipped backup snapshot before changing anything
 
 ## Requirements
 
-- Paper **26.3** (tested with build `278-stable`)
-- Java **25**
-- A free TCP port for the panel (`8080` by default)
+| Requirement | Version |
+| --- | --- |
+| Server | Paper **26.3** (tested with build `278-stable`) |
+| Java | **25** |
+| Panel port | One free TCP port (`8080` by default) |
+| Panel access | Local by default (`127.0.0.1`) |
 
-## Install
+## Installation
 
-1. Build the plugin jar with `./gradlew build`, or use a release jar. The artifact is `build/libs/PlayerManager-Free-<version>.jar`.
+1. Build the plugin jar with `./gradlew build`, or grab a release jar from the releases page. The artifact is `build/libs/PlayerManager-Free-<version>.jar`.
 2. Copy the jar into your server's `plugins/` directory.
 3. Start the server once. The console prints the panel URL and a first-run setup code:
 
-   ```
+   ```text
    [PlayerManager-Free]  PlayerManager-Free 0.3.0 by aloramia
    [PlayerManager-Free]  Panel: http://localhost:8080
    [PlayerManager-Free]  First-run setup code: XXXXX-XXXXX
    ```
 
-4. Open the panel, enter the setup code, and create the owner account. The code stops working once the owner exists.
+4. Open the panel, enter the setup code, and create the owner account. The code stops working once an owner exists.
 5. The plugin creates `plugins/PlayerManager-Free/config.yml`, `data.db`, a `skins/` cache directory and a `backups/` directory for wipe snapshots. Adjust `config.yml` and restart if needed.
 
 If you miss the setup code, run `/playermanager code` from the server console to show it again.
 
-## Commands and permissions
+## Permissions
+
+### Commands
 
 | Command | Who can run it | Description |
 | --- | --- | --- |
 | `/playermanager` | Players with `playermanager.admin`, and the console | Shows the panel URL |
 | `/playermanager code` | Server console only | Shows the first-run setup code while setup is still open |
 
-`playermanager.admin` is an operator-level permission (ops and the console have it by default).
+`playermanager.admin` is an operator-level permission; ops and the console have it by default.
 
 ### Moderation permissions
 
-Every moderation endpoint checks its permission server-side, regardless of what the panel UI shows. The owner account has all of them; finer-grained staff roles arrive with the staff management release.
+Every endpoint checks its permission on the server regardless of what the panel shows. The owner account has `*`; finer-grained staff management arrives in a later release.
 
 | Permission | Allows |
 | --- | --- |
 | `playermanager.moderation.kick` | Kicking online players |
-| `playermanager.moderation.warn` | Warnings and revoking warnings |
+| `playermanager.moderation.warn` | Issuing and revoking warnings |
 | `playermanager.moderation.mute` | Muting, unmuting and revoking mutes |
-| `playermanager.moderation.ban` | Bans and temporary bans |
+| `playermanager.moderation.ban` | Permanent and temporary bans |
 | `playermanager.moderation.ipban` | IP bans |
-| `playermanager.moderation.pardon` | Pardons and revoking bans |
+| `playermanager.moderation.pardon` | Pardoning and revoking bans |
 | `playermanager.moderation.op` | Granting and removing operator |
-| `playermanager.moderation.whitelist` | Whitelist membership and the server whitelist toggle |
+| `playermanager.moderation.whitelist` | Whitelist membership and the server whitelist switch |
 | `playermanager.moderation.notes` | Adding and deleting staff notes |
 
 ### Action permissions
@@ -117,13 +160,13 @@ playtime-checkpoint-seconds: 60
 | `web.public-url` | `""` | Optional external URL shown in the console. |
 | `skins.enabled` | `true` | Fetch and cache player skins. |
 | `skins.cache-hours` | `24` | How long a cached skin is reused before refreshing. |
-| `playtime-checkpoint-seconds` | `60` | How often playtime is written to the database while players are online. |
+| `playtime-checkpoint-seconds` | `60` | How often playtime is written while players are online. |
 
 ### HTTPS and reverse proxy
 
 The panel speaks plain HTTP and is meant to stay bound to `127.0.0.1`. If you expose it remotely, put it behind a reverse proxy with TLS, enable `web.secure-cookies`, and forward to `http://127.0.0.1:8080`.
 
-The live event stream (`/api/events`) is Server-Sent Events. Disable proxy buffering for it, for example with nginx:
+The live stream (`/api/events`) uses Server-Sent Events, so disable proxy buffering for it:
 
 ```nginx
 location / {
@@ -134,72 +177,107 @@ location / {
 }
 ```
 
-The plugin does not trust `X-Forwarded-For`, so login rate limits apply to the proxy's address unless you keep the panel local.
+The plugin does not trust `X-Forwarded-For`; login rate limits apply to the proxy address unless you keep the panel local.
 
-## How data is tracked
+## Player actions and backups
 
-- **Peak players** is the highest concurrent player count seen since the plugin was installed. It is stored in `data.db` and survives restarts.
-- **Playtime** is accumulated while players are online, checkpointed every `playtime-checkpoint-seconds` and saved on quit and shutdown.
-- **First seen / last seen** come from Paper's player profiles on join and are synced from existing offline player data at startup.
-- **Skins** are fetched from Mojang in online-mode servers and cached in `plugins/PlayerManager-Free/skins/`. Offline-mode servers use generated placeholder heads.
-- **Punishments** are stored in `data.db` and are the source of truth for temporary expiry. Bans are also written to Paper's profile ban list so they stay visible to vanilla tooling, and IP bans are matched against the last address recorded for each player on join.
-- **The audit log** records every moderation and player action with actor, target and detail. It is append-only and shown on the moderation page.
-- **Queued actions** are stored in `data.db` (`pending_actions`) until the player's next join, then replayed in order and marked applied or failed.
-- **Backups** are gzipped JSON snapshots in `plugins/PlayerManager-Free/backups/`, indexed in `data.db`. A queued wipe creates its placeholder index entry immediately and writes the snapshot just before the wipe runs on join.
-- Everything lives in `plugins/PlayerManager-Free/`. Nothing is written outside the plugin's data folder.
+- **Online actions** run on the Paper main thread immediately and return `200`. If the main thread does not answer within 10 seconds the request fails with `503` rather than hanging.
+- **Offline actions** are validated at request time, stored in `pending_actions` and return `202` with a pending ID. They replay in request order one tick after the player joins. Each row ends up `APPLIED` or `FAILED` with the error text so problems are visible later.
+- **Kill** requires the player to be online. Every other action — including teleport, give, effects, vitals, clear inventory and wipe — can be queued for an offline player.
+- **Wipe player data** is an API-level reset, not a `.dat` deletion:
 
-## Moderation behaviour
+  - respawns the player if they are dead and closes open menus
+  - clears inventory, armor, off-hand, ender chest, potion effects, fire and fall distance
+  - resets XP level/progress/total, hunger/saturation/exhaustion, health, statistics and advancements
+  - returns the player to the overworld spawn
+  - keeps the account, punishments, staff notes, whitelist and operator status
 
-- **Bans** are keyed by UUID, so renaming a banned account does not lift the ban. Temporary bans carry an expiry and stop blocking once it passes; the panel shows the remaining time.
-- **IP bans** block any account connecting from an address the plugin has recorded for a banned player. They only affect addresses this plugin actually observed, not the server-wide ban list.
-- **Mutes** cancel chat messages; muted players get a notice when the mute is applied and a reminder when they try to speak.
-- **Kicks** require the player to be online and always carry a reason shown on the disconnect screen.
-- Revoking or pardoning lifts the ban in both the plugin's records and Paper's ban list, and keeps the record in history marked as revoked.
+  The panel requires typing the player's name before the wipe can be submitted.
 
-## Player actions behaviour
+- **Backups** are written immediately before a wipe changes anything. Queued online wipes create the backup row at request time; offline wipes create a placeholder backup row now and attach the snapshot on join before the wipe runs. Snapshots are gzipped JSON under `plugins/PlayerManager-Free/backups/` containing location, game mode, vitals, inventory and ender chest slots (Base64-encoded `ItemStack` data) and active effects. Cancelling a queued wipe cancels its placeholder backup.
+- **Validation limits:** messages 1–500 characters; teleport X/Z within ±30,000,000 and Y within −2048..2048; give amounts 1–2,304 (overflow drops at the player's feet); effect durations 1–604,800 seconds and amplifiers 0–255 (shown as levels 1–256); health 1–20, hunger 0–20, XP level 0–100,000.
 
-- Actions for **online** players apply immediately on the Paper main thread. **Offline** actions are validated, show an "applies on next join" notice in the panel, and are queued in request order for the next time the player joins.
-- **Kill** requires the player to be online. Every other action, including teleport, give, effects, vitals, clear inventory and wipe, can be queued for an offline player.
-- **Wipe player data** clears the inventory, armor, off-hand, ender chest, potion effects and XP; resets health, hunger, statistics and advancements; and returns the player to the overworld spawn. It keeps the account, punishments, staff notes, whitelist and operator status. The panel requires typing the player's name before the wipe can be submitted.
-- **Backups** are captured before a wipe changes anything, including for queued offline wipes (the snapshot is taken on join before the reset). Backup files live under `backups/` and the `backups` table tracks their status.
-- **Give item** validates the item and caps the amount at 2,304. Items that do not fit in the inventory drop at the player's feet.
-- **Potion effects** accept a duration of 1–604,800 seconds and a level shown 1-based in the panel (stored as amplifier 0-based).
-- Limits and the full request/response shapes are documented in [`docs/ACTIONS.md`](docs/ACTIONS.md) and [`docs/API.md`](docs/API.md).
+## Data and storage
 
-## Development
+Everything lives in `plugins/PlayerManager-Free/`; nothing is written outside the plugin's data folder.
 
-Requirements: Java 25. The Gradle wrapper downloads the rest.
+| Path / table | Purpose |
+| --- | --- |
+| `config.yml` | Plugin configuration |
+| `data.db` | SQLite database in WAL mode, migrated automatically on startup |
+| `skins/` | Cached player skin textures |
+| `backups/` | Gzipped player snapshots taken before wipes |
+
+- **Players and sessions:** known players, first/last seen, playtime and join history are tracked in SQLite; playtime is checkpointed periodically and on quit/shutdown.
+- **Punishments:** stored in the database and used as the source of truth for temporary expiry. Bans are also written to Paper's profile ban list so vanilla tooling sees them. IP bans match only addresses this plugin actually observed for a player.
+- **Audit log:** every moderation and player action is recorded with actor, target and detail; the log is append-only and browsable from the moderation page.
+- **Queued actions and backups:** `pending_actions` stores queued offline actions and their outcome; `backups` indexes snapshot files and their status (`queued`, `ready`, `failed`, `cancelled`).
+
+## HTTP API at a glance
+
+The panel is backed by a JSON API on the same port. Authentication uses the `pm_session` cookie; every mutating request must send the session's `X-CSRF-Token` header.
+
+| Area | Endpoints |
+| --- | --- |
+| Session | `GET /api/session`, `POST /api/setup`, `POST /api/login`, `POST /api/logout` |
+| Server | `GET /api/server/status`, `PUT /api/server/whitelist` |
+| Players | `GET /api/players`, `GET /api/players/{uuid}`, `GET /api/players/{uuid}/head` |
+| Moderation | kick, warn, mute, ban, ipban, pardon, operator, whitelist, notes, punishment revoke, `GET /api/moderation/active`, `GET /api/audit` |
+| Player actions | `GET /api/players/{uuid}/actions` plus `message`, `teleport`, `gamemode`, `kill`, `heal`, `feed`, `give`, `effects`, `vitals`, `inventory/clear`, `wipe` and `DELETE /api/actions/pending/{id}` |
+| Live events | `GET /api/events` (Server-Sent Events) |
+
+Action requests return `{ queued, action, summary, pendingId?, backupId? }` — `202` when queued for an offline player, `200` when applied immediately. Errors use `{ error: { code, message } }` with matching HTTP statuses (`400`, `401`, `403`, `404`, `409`, `429`, `5xx`).
+
+## Building from source
+
+Requirements: **Java 25**. The Gradle wrapper downloads the rest.
 
 ```bash
-./gradlew build        # compile, test, and build build/libs/PlayerManager-Free-<version>.jar
-./gradlew test         # run unit tests
+./gradlew build        # compile, run tests and build build/libs/PlayerManager-Free-<version>.jar
+./gradlew test         # unit tests only
 ./gradlew shadowJar    # build only the plugin jar
 ```
 
 Project layout:
 
-- `src/main/java/dev/aloramia/playermanager/` — plugin services, HTTP server, auth, player directory, skins
+- `src/main/java/dev/aloramia/playermanager/` — plugin services, HTTP server, auth, player directory, skins, moderation and actions
 - `src/main/resources/web/` — plain ES modules, CSS, local font and favicon
 - `src/main/resources/db/migrations/` — versioned SQLite migrations
-- `src/test/java/` — JUnit tests for hashing, sessions, setup codes, rate limits, migrations, skin logic, moderation and action rules/queue/backup data layers
-- `docs/` — architecture, HTTP API, moderation and player action design notes
+- `src/test/java/` — JUnit 5 tests for hashing, sessions, setup codes, rate limits, migrations, skin logic, moderation and action rules/queue/backups
 - `icon-exports-x32/` — 1,920 item icons packaged into the jar with a generated index
-- `plan/` — feature specification and stage-by-stage build plan
 - `scripts/test-server.sh` — local Paper 26.3 test server helper
 
-A local Paper test server lives in the git-ignored `.server/` directory:
+## Local test server
+
+A disposable Paper server lives in the git-ignored `.server/` directory:
 
 ```bash
 scripts/test-server.sh prepare   # download Paper 26.3 build 278 and install the current jar
-scripts/test-server.sh run       # prepare, then start the server (panel on :18080, game on :25575)
+scripts/test-server.sh run       # prepare, then start the server in the foreground
 ```
 
-`PANEL_PORT`, `GAME_PORT` and `MEMORY` can override the defaults. The local test server runs in offline mode and is not meant for production.
+By default the panel listens on `http://127.0.0.1:18080` and the game on port `25575`. `PANEL_PORT`, `GAME_PORT` and `MEMORY` override the defaults. The script runs offline mode and is not meant for production.
 
-## Security notes
+## Security
 
-- The panel has no default account. The first account can only be created with the console setup code.
-- Sessions use a random token stored in an `HttpOnly`, `SameSite=Strict` cookie. Only the token hash is kept in the database.
-- State-changing requests require the `X-CSRF-Token` header. The panel UI is served with a strict Content Security Policy and no inline scripts.
-- Login attempts and setup attempts are rate-limited.
-- Keep `web.bind` on `127.0.0.1` and terminate TLS at a reverse proxy when remote access is needed.
+- There is no default panel account; the first owner can only be created with the one-time console setup code.
+- Sessions use a random token in an `HttpOnly`, `SameSite=Strict` cookie; only the token hash is stored in the database.
+- State-changing requests require the `X-CSRF-Token` header, and the panel is served with a strict Content Security Policy and no inline scripts.
+- Login and setup attempts are rate-limited.
+- Permissions are enforced server-side on every endpoint; hiding a button in the UI is only cosmetic.
+- Keep `web.bind` on `127.0.0.1` and terminate TLS at a reverse proxy for remote access.
+
+## Roadmap
+
+| Release | Focus |
+| --- | --- |
+| `v0.1.0` | Panel foundation: setup, auth, server status, player directory and profiles |
+| `v0.2.0` | Moderation: punishments, notes, audit log, enforcement, operator and whitelist management |
+| `v0.3.0` | Player actions: online apply, offline queue, effects, vitals and wipe backups |
+| `v0.4.0` | Inventory editing: inventory/armor/off-hand/ender chest, item search and hover details, shulker previews, 3D player model |
+| `v0.5.0` | Stats: position, world, kills/deaths/KDR, distance, blocks mined, mobs killed, advancements and leaderboards |
+| `v1.0.0` | Extras: live chat and console, staff accounts and roles, full backup/undo, Discord alerts, `/report` and mobile polish |
+
+---
+
+Built by **aloramia**. Issues and feature requests are welcome on [GitHub](https://github.com/aloramiaa/PlayerManager-Free/issues).
