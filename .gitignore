@@ -1,10 +1,32 @@
+# Gradle and build output
 .gradle/
 build/
 out/
+bin/
+
+# IDEs and editors
 .idea/
-*.iml
 .vscode/
+.settings/
+.project
+.classpath
+*.iml
+*.ipr
+*.iws
+*.swp
+*.swo
+*~
+
+# OS noise
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs and local environment
 *.log
+.env
+.env.*
+!.env.example
 
 # Local test server and runtime files
 /.server/
@@ -13,12 +35,15 @@ out/
 /logs/
 /world*/
 /backups/
+*.db
+*.db-shm
+*.db-wal
+*.db-journal
 
 # Reference-only material kept on disk
 /inspo/
 
-# Local environment
-.env
-*.db
-*.db-shm
-*.db-wal
+# Internal working material kept local
+/docs/
+/notes/
+/plan/
