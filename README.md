@@ -4,7 +4,7 @@ A self-hosted player management panel for **Paper 26.3** servers, built by **alo
 
 PlayerManager-Free runs inside your Paper server and serves a private web panel on `127.0.0.1` by default. It ships with its own frontend assets, icons and fonts, so the panel works without any external CDN or telemetry.
 
-## Current features (v0.1.0)
+## Current features (v0.2.0)
 
 - First-run owner setup guarded by a one-time code printed in the server console
 - Panel accounts that are separate from Minecraft accounts, with PBKDF2 password hashing, hashed session tokens, `HttpOnly`/`SameSite=Strict` cookies and CSRF protection
@@ -12,11 +12,14 @@ PlayerManager-Free runs inside your Paper server and serves a private web panel 
 - Player directory with All, Online, Offline, Banned, Whitelisted and Operators filters
 - Search by player name or UUID
 - Player profiles with head, name, UUID, online status, flags, ping, playtime, first seen and last seen
+- **Moderation**: kick, warn, mute, ban, temporary ban and IP ban with required reasons and optional durations
+- **Punishment history and staff notes** on every player profile, plus a moderation overview page with active punishments and a full audit log
+- **Enforcement**: join bans and IP bans block logins before the player loads, mutes cancel chat, and operator and whitelist membership can be managed from the panel
 - Skin lookup and on-disk caching in online mode, with a generated placeholder head when no skin is available
 - Live updates over Server-Sent Events when players join or leave, with polling fallback
 - Dark, responsive dashboard for desktop and mobile
 
-Later releases add moderation, player actions, inventory editing, stats and extras (chat, audit log, backups, Discord alerts and `/report`).
+Later releases add player actions, inventory editing, stats and extras (Discord alerts and `/report`).
 
 ## Requirements
 
@@ -31,7 +34,7 @@ Later releases add moderation, player actions, inventory editing, stats and extr
 3. Start the server once. The console prints the panel URL and a first-run setup code:
 
    ```
-   [PlayerManager-Free]  PlayerManager-Free 0.1.0 by aloramia
+   [PlayerManager-Free]  PlayerManager-Free 0.2.0 by aloramia
    [PlayerManager-Free]  Panel: http://localhost:8080
    [PlayerManager-Free]  First-run setup code: XXXXX-XXXXX
    ```
@@ -49,6 +52,22 @@ If you miss the setup code, run `/playermanager code` from the server console to
 | `/playermanager code` | Server console only | Shows the first-run setup code while setup is still open |
 
 `playermanager.admin` is an operator-level permission (ops and the console have it by default).
+
+### Moderation permissions
+
+Every moderation endpoint checks its permission server-side, regardless of what the panel UI shows. The owner account has all of them; finer-grained staff roles arrive with the staff management release.
+
+| Permission | Allows |
+| --- | --- |
+| `playermanager.moderation.kick` | Kicking online players |
+| `playermanager.moderation.warn` | Warnings and revoking warnings |
+| `playermanager.moderation.mute` | Muting, unmuting and revoking mutes |
+| `playermanager.moderation.ban` | Bans and temporary bans |
+| `playermanager.moderation.ipban` | IP bans |
+| `playermanager.moderation.pardon` | Pardons and revoking bans |
+| `playermanager.moderation.op` | Granting and removing operator |
+| `playermanager.moderation.whitelist` | Whitelist membership and the server whitelist toggle |
+| `playermanager.moderation.notes` | Adding and deleting staff notes |
 
 ## Configuration
 
@@ -103,7 +122,17 @@ The plugin does not trust `X-Forwarded-For`, so login rate limits apply to the p
 - **Playtime** is accumulated while players are online, checkpointed every `playtime-checkpoint-seconds` and saved on quit and shutdown.
 - **First seen / last seen** come from Paper's player profiles on join and are synced from existing offline player data at startup.
 - **Skins** are fetched from Mojang in online-mode servers and cached in `plugins/PlayerManager-Free/skins/`. Offline-mode servers use generated placeholder heads.
+- **Punishments** are stored in `data.db` and are the source of truth for temporary expiry. Bans are also written to Paper's profile ban list so they stay visible to vanilla tooling, and IP bans are matched against the last address recorded for each player on join.
+- **The audit log** records every moderation action with actor, target and detail. It is append-only and shown on the moderation page.
 - Everything lives in `plugins/PlayerManager-Free/`. Nothing is written outside the plugin's data folder.
+
+## Moderation behaviour
+
+- **Bans** are keyed by UUID, so renaming a banned account does not lift the ban. Temporary bans carry an expiry and stop blocking once it passes; the panel shows the remaining time.
+- **IP bans** block any account connecting from an address the plugin has recorded for a banned player. They only affect addresses this plugin actually observed, not the server-wide ban list.
+- **Mutes** cancel chat messages; muted players get a notice when the mute is applied and a reminder when they try to speak.
+- **Kicks** require the player to be online and always carry a reason shown on the disconnect screen.
+- Revoking or pardoning lifts the ban in both the plugin's records and Paper's ban list, and keeps the record in history marked as revoked.
 
 ## Development
 
@@ -120,7 +149,7 @@ Project layout:
 - `src/main/java/dev/aloramia/playermanager/` — plugin services, HTTP server, auth, player directory, skins
 - `src/main/resources/web/` — plain ES modules, CSS, local font and favicon
 - `src/main/resources/db/migrations/` — versioned SQLite migrations
-- `src/test/java/` — JUnit tests for hashing, sessions, setup codes, rate limits, migrations and skin logic
+- `src/test/java/` — JUnit tests for hashing, sessions, setup codes, rate limits, migrations, skin logic and the moderation data layer
 - `icon-exports-x32/` — 1,920 item icons packaged into the jar with a generated index
 - `plan/` — feature specification and stage-by-stage build plan
 - `scripts/test-server.sh` — local Paper 26.3 test server helper

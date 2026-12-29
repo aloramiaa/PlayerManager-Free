@@ -70,6 +70,7 @@ class SkinServiceTest {
                 false,
                 false,
                 Duration.ofHours(1),
+                "0.2.0",
                 Logger.getAnonymousLogger());
         UUID uuid = UUID.fromString("11111111-2222-3333-4444-555555555555");
 

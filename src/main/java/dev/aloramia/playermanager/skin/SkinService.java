@@ -35,22 +35,24 @@ public final class SkinService {
 
     private static final int MAX_SKIN_BYTES = 512 * 1024;
     private static final long FAILURE_BACKOFF_MS = 5 * 60_000L;
-    private static final String USER_AGENT = "PlayerManager-Free/0.1.0 (Paper plugin by aloramia)";
 
     private final Path directory;
     private final boolean enabled;
     private final boolean lookupOnlineMode;
     private final long cacheMillis;
+    private final String userAgent;
     private final Logger logger;
     private final HttpClient httpClient;
     private final Map<UUID, Long> nextLookupAt = new ConcurrentHashMap<>();
     private final Map<UUID, Object> locks = new ConcurrentHashMap<>();
 
-    public SkinService(Path directory, boolean enabled, boolean lookupOnlineMode, Duration cacheDuration, Logger logger) {
+    public SkinService(Path directory, boolean enabled, boolean lookupOnlineMode, Duration cacheDuration,
+                       String version, Logger logger) {
         this.directory = directory;
         this.enabled = enabled;
         this.lookupOnlineMode = lookupOnlineMode;
         this.cacheMillis = cacheDuration.toMillis();
+        this.userAgent = "PlayerManager-Free/" + version + " (Paper plugin by aloramia)";
         this.logger = logger;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(4))
@@ -196,7 +198,7 @@ public final class SkinService {
         try {
             HttpRequest request = HttpRequest.newBuilder(URI.create(url.toString()))
                     .timeout(Duration.ofSeconds(6))
-                    .header("User-Agent", USER_AGENT)
+                    .header("User-Agent", userAgent)
                     .GET()
                     .build();
             HttpResponse<byte[]> response = httpClient.send(request, HttpResponse.BodyHandlers.ofByteArray());

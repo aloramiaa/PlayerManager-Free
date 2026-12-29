@@ -86,6 +86,7 @@ public final class PlayerManagerPlugin extends JavaPlugin {
                 pluginConfig.skinsEnabled(),
                 getServer().getOnlineMode(),
                 pluginConfig.skinCacheDuration(),
+                getPluginMeta().getVersion(),
                 getLogger());
 
         punishmentService = new PunishmentService(database);
