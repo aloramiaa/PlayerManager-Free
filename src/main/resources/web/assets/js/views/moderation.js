@@ -77,6 +77,14 @@ export function mountModeration(root, ctx) {
   let error = null;
 
   root.innerHTML = `
+    <div class="page-head">
+      <div>
+        <span class="eyebrow">Staff</span>
+        <h1>Moderation</h1>
+        <p>Active punishments, the audit trail and the server whitelist.</p>
+      </div>
+    </div>
+
     <section class="panel moderation-head" aria-label="Whitelist">
       <div class="moderation-head__text">
         <h2 class="panel__title">Server whitelist</h2>
@@ -241,7 +249,7 @@ export function mountModeration(root, ctx) {
       try {
         await api.setWhitelistEnabled(enabled);
         toast(enabled ? 'Whitelist enabled.' : 'Whitelist disabled.', 'success');
-        ctx.refreshStatus();
+        ctx.optimisticStatus({ whitelist: enabled });
       } catch (err) {
         action.checked = !enabled;
         if (err.status !== 401) {

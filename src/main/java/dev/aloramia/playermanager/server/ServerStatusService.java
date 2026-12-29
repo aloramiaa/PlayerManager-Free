@@ -68,6 +68,24 @@ public final class ServerStatusService {
         }
     }
 
+    /**
+     * Captures a fresh snapshot on the main thread — the status reads server
+     * state that is only safe to touch there — and hands it to the publisher.
+     * Safe to call from web threads; the publisher then runs on the main
+     * thread right after the capture.
+     */
+    public void captureAndPublish(java.util.function.Consumer<ServerStatus> publisher) {
+        if (Bukkit.isPrimaryThread()) {
+            capture();
+            publisher.accept(status);
+            return;
+        }
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            capture();
+            publisher.accept(status);
+        });
+    }
+
     public void capture() {
         if (!Bukkit.isPrimaryThread()) {
             return;

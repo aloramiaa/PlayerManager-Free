@@ -118,7 +118,7 @@ function shellHtml() {
           <div class="topbar__title" id="topbar-crumb">Overview</div>
           <div class="topbar__right">
             <span class="live-pill" id="live-pill" data-state="connecting"><span class="live-pill__dot" aria-hidden="true"></span><span id="live-pill-text">Connecting</span></span>
-            <span class="topbar__version">v${escapeHtml(state.version || '0.1.0')}</span>
+            <span class="topbar__version">v${escapeHtml(state.version || '0.2.0')}</span>
           </div>
         </header>
         <main class="view" id="view" tabindex="-1"></main>
@@ -357,6 +357,17 @@ function makeContext(params) {
     },
     navigate: (path) => navigate(path),
     refreshStatus: () => refreshStatus(),
+    // Apply a known-correct status change immediately so the UI never waits
+    // on the next poll or event; real updates overwrite it when they land.
+    optimisticStatus: (patch) => {
+      if (!state.status) {
+        return;
+      }
+      state.status = { ...state.status, ...patch };
+      state.statusReceivedAt = Date.now();
+      updateShellStatus();
+      window.dispatchEvent(new CustomEvent('pm:status', { detail: state.status }));
+    },
     rememberPlayersUrl: (url) => {
       state.lastPlayersUrl = url || '/players';
     },

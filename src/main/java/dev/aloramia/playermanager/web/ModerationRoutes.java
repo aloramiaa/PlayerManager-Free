@@ -150,8 +150,9 @@ public final class ModerationRoutes {
             throw ApiException.badRequest("An enabled flag is required.");
         }
         moderation.setWhitelistEnabled(context.requireSession(), request.enabled());
-        statusService.capture();
-        events.send("server.status", statusService.status());
+        // The toggle ran on the main thread; capture the new whitelist flag
+        // there too and publish it so every open panel updates at once.
+        statusService.captureAndPublish(fresh -> events.send("server.status", fresh));
         return Response.noContent();
     }
 
