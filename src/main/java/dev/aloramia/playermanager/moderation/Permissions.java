@@ -21,6 +21,18 @@ public final class Permissions {
     public static final String WHITELIST = "playermanager.moderation.whitelist";
     public static final String NOTES = "playermanager.moderation.notes";
 
+    public static final String ACTION_MESSAGE = "playermanager.actions.message";
+    public static final String ACTION_TELEPORT = "playermanager.actions.teleport";
+    public static final String ACTION_GAMEMODE = "playermanager.actions.gamemode";
+    public static final String ACTION_KILL = "playermanager.actions.kill";
+    public static final String ACTION_HEAL = "playermanager.actions.heal";
+    public static final String ACTION_FEED = "playermanager.actions.feed";
+    public static final String ACTION_GIVE = "playermanager.actions.give";
+    public static final String ACTION_EFFECTS = "playermanager.actions.effects";
+    public static final String ACTION_VITALS = "playermanager.actions.vitals";
+    public static final String ACTION_INVENTORY = "playermanager.actions.inventory";
+    public static final String ACTION_WIPE = "playermanager.actions.wipe";
+
     private Permissions() {
     }
 

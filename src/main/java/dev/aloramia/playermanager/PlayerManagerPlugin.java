@@ -1,6 +1,10 @@
 package dev.aloramia.playermanager;
 
 import com.mojang.brigadier.tree.LiteralCommandNode;
+import dev.aloramia.playermanager.actions.ActionListener;
+import dev.aloramia.playermanager.actions.ActionService;
+import dev.aloramia.playermanager.actions.PendingActionService;
+import dev.aloramia.playermanager.actions.PlayerBackupService;
 import dev.aloramia.playermanager.auth.AuthService;
 import dev.aloramia.playermanager.auth.SetupService;
 import dev.aloramia.playermanager.config.PluginConfig;
@@ -15,6 +19,7 @@ import dev.aloramia.playermanager.player.PlayerDirectory;
 import dev.aloramia.playermanager.player.PlayerSessionListener;
 import dev.aloramia.playermanager.server.ServerStatusService;
 import dev.aloramia.playermanager.skin.SkinService;
+import dev.aloramia.playermanager.web.ActionRoutes;
 import dev.aloramia.playermanager.web.ApiRoutes;
 import dev.aloramia.playermanager.web.LiveEvents;
 import dev.aloramia.playermanager.web.ModerationRoutes;
@@ -48,6 +53,9 @@ public final class PlayerManagerPlugin extends JavaPlugin {
     private StaffNoteService noteService;
     private PlayerIpRepository ipRepository;
     private ModerationService moderationService;
+    private PendingActionService pendingActionService;
+    private PlayerBackupService backupService;
+    private ActionService actionService;
     private LiveEvents liveEvents;
     private ApiRoutes apiRoutes;
     private WebServer webServer;
@@ -96,12 +104,17 @@ public final class PlayerManagerPlugin extends JavaPlugin {
         moderationService = new ModerationService(this, punishmentService, auditService, noteService,
                 ipRepository, playerDirectory, this::publishRosterChange);
         moderationService.start();
+        pendingActionService = new PendingActionService(database);
+        backupService = new PlayerBackupService(database, getDataFolder().toPath().resolve("backups"));
+        actionService = new ActionService(this, playerDirectory, auditService, pendingActionService,
+                backupService, this::publishRosterChange);
 
         Router router = new Router(authService);
         apiRoutes = new ApiRoutes(authService, setupService, playerDirectory, skinService, statusService, liveEvents, pluginConfig);
         apiRoutes.register(router);
         new ModerationRoutes(moderationService, punishmentService, auditService, noteService,
                 ipRepository, statusService, liveEvents).register(router);
+        new ActionRoutes(actionService).register(router);
 
         webServer = new WebServer(pluginConfig.bindAddress(), pluginConfig.port(), router, getLogger());
         try {
@@ -121,6 +134,7 @@ public final class PlayerManagerPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new PlayerSessionListener(playerDirectory, this::publishRosterChange), this);
         getServer().getPluginManager().registerEvents(
                 new ModerationListener(this, punishmentService, ipRepository), this);
+        getServer().getPluginManager().registerEvents(new ActionListener(this, actionService), this);
         registerCommands();
         maintenanceTask = getServer().getScheduler().runTaskTimerAsynchronously(this, apiRoutes::prune, 20L * 60, 20L * 600);
         printStartupBanner();

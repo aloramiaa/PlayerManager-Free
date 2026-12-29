@@ -21,12 +21,16 @@ class PermissionsTest {
         assertTrue(Permissions.can(owner(), Permissions.BAN));
         assertTrue(Permissions.can(owner(), Permissions.WHITELIST));
         assertTrue(Permissions.can(owner(), "playermanager.something.future"));
+        assertTrue(Permissions.can(owner(), Permissions.ACTION_WIPE));
+        assertTrue(Permissions.can(owner(), Permissions.ACTION_GIVE));
     }
 
     @Test
     void accountsWithoutPermissionsCannotAct() {
         assertFalse(Permissions.can(staff(), Permissions.BAN));
         assertFalse(Permissions.can(staff(), Permissions.VIEW));
+        assertFalse(Permissions.can(staff(), Permissions.ACTION_MESSAGE));
+        assertFalse(Permissions.can(staff(), Permissions.ACTION_WIPE));
     }
 
     @Test
