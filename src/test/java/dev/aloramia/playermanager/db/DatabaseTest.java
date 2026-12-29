@@ -51,7 +51,7 @@ class DatabaseTest {
                     return result.next() ? result.getInt(1) : 0;
                 }
             });
-            assertEquals(2, version);
+            assertEquals(3, version);
 
             List<String> tables = database.with(connection -> {
                 List<String> names = new ArrayList<>();
@@ -66,7 +66,8 @@ class DatabaseTest {
             });
             assertTrue(tables.containsAll(List.of(
                     "accounts", "web_sessions", "meta", "players", "player_sessions",
-                    "punishments", "staff_notes", "audit_log", "player_ips")));
+                    "punishments", "staff_notes", "audit_log", "player_ips",
+                    "pending_actions", "backups")));
         }
     }
 

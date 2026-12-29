@@ -17,7 +17,8 @@ public final class Database implements AutoCloseable {
 
     private static final List<Migration> MIGRATIONS = List.of(
             new Migration(1, "db/migrations/V1__initial.sql"),
-            new Migration(2, "db/migrations/V2__moderation.sql")
+            new Migration(2, "db/migrations/V2__moderation.sql"),
+            new Migration(3, "db/migrations/V3__actions.sql")
     );
 
     private final Connection connection;
