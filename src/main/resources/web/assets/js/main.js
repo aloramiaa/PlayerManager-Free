@@ -16,7 +16,6 @@ const NAV_ITEMS = [
 ];
 
 const SOON_ITEMS = [
-  { label: 'Actions', icon: 'spark' },
   { label: 'Inventory', icon: 'box' },
   { label: 'Stats', icon: 'chart' },
   { label: 'Extras', icon: 'sliders' },

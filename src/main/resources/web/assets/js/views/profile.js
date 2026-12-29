@@ -3,6 +3,8 @@ import { escapeHtml, setButtonBusy, toast } from '../dom.js';
 import { formatDate, formatDateTime, formatNumber, formatPlaytime, isUuid, pingQuality, relativeTime } from '../format.js';
 import { icon } from '../icons.js';
 import { openDialog, openModerationDialog } from '../modal.js';
+import { actionsPanelHtml } from './actions-ui.js';
+import { openActionDialog, openCancelPendingDialog } from './player-actions.js';
 import {
   can,
   canRevokePunishment,
@@ -152,6 +154,8 @@ function profileHtml(player, lastIp) {
       ${lastSeenCard}
     </div>
 
+    <div id="player-actions-slot"></div>
+
     <div id="actions-slot"></div>
 
     <div class="profile-grid">
@@ -263,6 +267,7 @@ export function mountProfile(root, ctx) {
   let punishments = [];
   let notes = [];
   let lastIp = null;
+  let actionsContext = null;
   let loading = true;
   let error = null;
   let notFound = false;
@@ -364,6 +369,16 @@ export function mountProfile(root, ctx) {
     return notes.map((note) => noteRow(note, { canDelete: can(account, MODERATION_PERMISSIONS.notes) })).join('');
   };
 
+  const renderPlayerActions = () => {
+    const slot = root.querySelector('#player-actions-slot');
+    if (!slot) {
+      return;
+    }
+    slot.innerHTML = player
+      ? actionsPanelHtml({ player, account, actionsContext })
+      : '';
+  };
+
   const renderModeration = () => {
     const actionsSlot = root.querySelector('#actions-slot');
     const accessSlot = root.querySelector('#access-actions-slot');
@@ -423,6 +438,7 @@ export function mountProfile(root, ctx) {
     }
     if (player) {
       body.innerHTML = profileHtml(player, lastIp);
+      renderPlayerActions();
       renderModeration();
     }
   };
@@ -432,6 +448,7 @@ export function mountProfile(root, ctx) {
     punishments,
     notes,
     lastIp,
+    pending: (actionsContext?.pending || []).map((item) => [item.id, item.action, item.summary]),
   });
 
   const captureNoteDraft = () => root.querySelector('[data-note-form] [name="body"]')?.value || '';
@@ -460,11 +477,12 @@ export function mountProfile(root, ctx) {
       renderBody();
     }
     try {
-      const [data, punishmentData, noteData, ipData] = await Promise.all([
+      const [data, punishmentData, noteData, ipData, actionData] = await Promise.all([
         api.player(uuid),
         api.punishments(uuid).catch(() => []),
         api.notes(uuid).catch(() => []),
         api.playerIp(uuid).catch(() => ({ ip: null })),
+        api.playerActions(uuid).catch(() => null),
       ]);
       if (request !== requestId || disposed) {
         return;
@@ -473,6 +491,7 @@ export function mountProfile(root, ctx) {
       punishments = punishmentData;
       notes = noteData;
       lastIp = ipData?.ip || null;
+      actionsContext = actionData;
       loading = false;
       error = null;
       notFound = false;
@@ -739,6 +758,18 @@ export function mountProfile(root, ctx) {
       revokePunishment(Number(action.dataset.id));
     } else if (name === 'delete-note') {
       deleteNote(Number(action.dataset.id));
+    } else if (name === 'cancel-pending') {
+      const id = Number(action.dataset.id);
+      const item = (actionsContext?.pending || []).find((entry) => entry.id === id);
+      if (item) {
+        openCancelPendingDialog(item, { player, onDone: afterAction });
+      }
+    } else if (name.startsWith('act-')) {
+      openActionDialog(name.slice(4), {
+        player,
+        actionsContext,
+        onDone: afterAction,
+      });
     } else if (name.startsWith('mod-')) {
       handleModerationAction(name);
     }

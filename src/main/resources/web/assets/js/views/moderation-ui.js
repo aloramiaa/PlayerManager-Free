@@ -143,6 +143,19 @@ const ACTION_LABELS = {
   'moderation.whitelist.disabled': 'Disabled the whitelist',
   'moderation.note.add': 'Added a staff note',
   'moderation.note.remove': 'Deleted a staff note',
+  'action.message': 'Messaged a player',
+  'action.teleport': 'Teleported a player',
+  'action.gamemode': 'Changed a player\'s game mode',
+  'action.kill': 'Killed a player',
+  'action.heal': 'Healed a player',
+  'action.feed': 'Fed a player',
+  'action.give': 'Gave items to a player',
+  'action.effects.add': 'Added a potion effect',
+  'action.effects.clear': 'Cleared potion effects',
+  'action.vitals': 'Edited player vitals',
+  'action.inventory.clear': 'Cleared a player\'s inventory',
+  'action.wipe': 'Wiped player data',
+  'action.pending.cancel': 'Cancelled a queued action',
 };
 
 export function auditActionLabel(action) {

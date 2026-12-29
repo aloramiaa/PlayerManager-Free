@@ -19,6 +19,7 @@ export function openDialog({
   danger = false,
   onSubmit = null,
   focusSelector = null,
+  onMount = null,
 }) {
   const overlay = document.createElement('div');
   overlay.className = 'modal-overlay';
@@ -116,6 +117,10 @@ export function openDialog({
   });
 
   document.addEventListener('keydown', onKeydown, true);
+
+  if (onMount) {
+    onMount(overlay, close);
+  }
 
   window.requestAnimationFrame(() => {
     const target = focusSelector ? overlay.querySelector(focusSelector) : overlay.querySelector('.modal__body input, .modal__body textarea');

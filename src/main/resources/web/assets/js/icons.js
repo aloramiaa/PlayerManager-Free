@@ -38,6 +38,15 @@ const paths = {
   'message-off': '<path d="M21 15V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h3l4 4 2-2"/><path d="M3 3l18 18"/>',
   undo: '<path d="M3 7v6h6"/><path d="M3 13a9 9 0 1 0 3-7.7L3 7"/>',
   gavel: '<path d="M14 4l6 6"/><path d="M11 7l6 6"/><path d="M13 5L5 13l4 4 8-8z"/><path d="M3 21h9"/>',
+  message: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  send: '<path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/>',
+  'map-pin': '<path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0z"/><circle cx="12" cy="10" r="2.8"/>',
+  gamepad: '<rect x="2.5" y="7" width="19" height="10" rx="4"/><path d="M7.5 10v4M5.5 12h4"/><circle cx="15.5" cy="11" r="1"/><circle cx="17.5" cy="13.5" r="1"/>',
+  heart: '<path d="M20.8 5.6a5.2 5.2 0 0 0-7.4 0L12 7l-1.4-1.4a5.2 5.2 0 0 0-7.4 7.4L12 21.4l8.8-8.4a5.2 5.2 0 0 0 0-7.4z"/>',
+  food: '<path d="M12 7c-2-2.5-6-2-7 1.5-1 3 .5 8 3.5 10.5 1.2 1 2.3.6 3.5.1 1.2.5 2.3.9 3.5-.1 3-2.5 4.5-7.5 3.5-10.5-1-3.5-5-4-7-1.5z"/><path d="M12 7c0-2 1-3.5 3-4.5"/>',
+  skull: '<path d="M12 2.5a8 8 0 0 0-8 8c0 2.6 1.2 4.9 3.2 6.4v2.6a2 2 0 0 0 2 2h5.6a2 2 0 0 0 2-2v-2.6c2-1.5 3.2-3.8 3.2-6.4a8 8 0 0 0-8-8z"/><circle cx="9" cy="11" r="1.5"/><circle cx="15" cy="11" r="1.5"/><path d="M10.5 16h3"/>',
+  flask: '<path d="M9 3h6"/><path d="M10 3v6l-5.2 8.5A2 2 0 0 0 6.5 21h11a2 2 0 0 0 1.7-3.5L14 9V3"/><path d="M7.5 15h9"/>',
+  eraser: '<path d="M8.5 20H20"/><path d="M4.6 15.4l8.2-8.2a2 2 0 0 1 2.8 0l2.2 2.2a2 2 0 0 1 0 2.8L11.6 20H7.5l-2.9-2.9a1.2 1.2 0 0 1 0-1.7z"/><path d="M9 11l4.5 4.5"/>',
 };
 
 export function icon(name, size = 18, className = '') {
