@@ -119,16 +119,19 @@ public final class WebServer {
     }
 
     private void write(HttpExchange exchange, Response response, boolean headOnly) throws IOException {
-        Map<String, String> headers = new LinkedHashMap<>();
+        // Response headers first, security headers last: the security baseline
+        // can never be weakened by a route-level header.
+        Map<String, String> headers = new LinkedHashMap<>(response.headers());
         headers.put("X-Content-Type-Options", "nosniff");
         headers.put("X-Frame-Options", "DENY");
         headers.put("Referrer-Policy", "no-referrer");
         headers.put("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+        headers.put("Cross-Origin-Opener-Policy", "same-origin");
+        headers.put("Cross-Origin-Resource-Policy", "same-origin");
         headers.put("Content-Security-Policy", CONTENT_SECURITY_POLICY);
         if (response.status() != 204 && response.status() != 304 && response.contentType() != null) {
             headers.put("Content-Type", response.contentType());
         }
-        headers.putAll(response.headers());
 
         for (Map.Entry<String, String> header : headers.entrySet()) {
             exchange.getResponseHeaders().set(header.getKey(), header.getValue());
