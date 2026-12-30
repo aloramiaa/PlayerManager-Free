@@ -53,8 +53,10 @@ off-hand, ender chest (27). Hover any slot for a rich tooltip: material,
 custom name, amount, durability, enchantments, stored enchantments, armor
 trim, potion, shulker contents. Enchanted items carry the classic purple
 glint; trimmed armor carries a trim dot. The side panel shows the player's 3D
-model (drag to rotate, pause/reset controls, slim/classic detected from the
-skin). Editing: click a slot to set/clear it, edit enchantments and trims, or
+model — drag to rotate, scroll to zoom, idle animation with pause/reset
+controls, slim/classic detected from the skin — rendered at your display's
+pixel ratio, standing on a soft ground shadow, and pausing rendering entirely
+while scrolled out of view. Editing: click a slot to set/clear it, edit enchantments and trims, or
 use search & replace across tabs. Offline? You're viewing the last snapshot
 with queued edits overlaid in order.
 

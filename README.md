@@ -115,6 +115,7 @@ One-time setup code; PBKDF2 (600k iterations); hashed session tokens in `HttpOnl
 | `v1.1.0` | **Ember design overhaul** — new design system, grouped navigation, live TPS topbar, mobile bottom tab bar, bottom-sheet dialogs |
 | `v1.1.1` | **Security & bug-fix audit** — permission-gated sensitive reads, owner-account protection, reserved `owner` role, role-rename integrity, mute bypass closed, `console.enabled` kill switch, bounded chat + history retention, Discord payload escaping, hardened headers, docs suite |
 | `v1.2.0` | **Self-update & terminal overhaul** — startup update checker with verified downloads and safe jar swapping, `/playermanager update`, ember console banner with staged reveal |
+| `v1.2.1` | **Renderer polish** — HiDPI-sharp 3D model, soft ground shadow, offscreen render pausing |
 
 Ideas for what's next? [Open an issue](https://github.com/aloramiaa/PlayerManager-Free/issues).
 
