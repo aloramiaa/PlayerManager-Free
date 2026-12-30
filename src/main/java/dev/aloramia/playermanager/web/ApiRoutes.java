@@ -91,6 +91,7 @@ public final class ApiRoutes {
             body.put("authenticated", true);
             body.put("account", accountBody(session.account()));
             body.put("csrfToken", session.csrfToken());
+            body.put("consoleEnabled", config.consoleEnabled());
             return Response.json(200, body);
         }
         body.put("authenticated", false);
@@ -273,6 +274,7 @@ public final class ApiRoutes {
         body.put("version", statusService.status().pluginVersion());
         body.put("account", accountBody(created.context().account()));
         body.put("csrfToken", created.context().csrfToken());
+        body.put("consoleEnabled", config.consoleEnabled());
         return body;
     }
 

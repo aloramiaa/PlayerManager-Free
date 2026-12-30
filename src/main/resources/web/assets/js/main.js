@@ -50,6 +50,7 @@ const ROUTES = [
 const state = {
   session: null,
   setupRequired: false,
+  consoleEnabled: true,
   version: '',
   status: null,
   statusReceivedAt: 0,
@@ -528,6 +529,7 @@ function showAuth(mode, notice = '') {
 function handleAuthenticated(data, wasSetup) {
   state.session = { account: data.account, csrfToken: data.csrfToken };
   state.setupRequired = false;
+  state.consoleEnabled = data.consoleEnabled !== false;
   if (data.version) {
     state.version = data.version;
   }
@@ -596,6 +598,7 @@ async function boot() {
   try {
     const data = await api.session();
     state.setupRequired = Boolean(data.setupRequired);
+    state.consoleEnabled = data.consoleEnabled !== false;
     if (data.version) {
       state.version = data.version;
     }

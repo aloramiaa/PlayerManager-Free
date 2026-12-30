@@ -137,7 +137,8 @@ public final class PlayerManagerPlugin extends JavaPlugin {
         actionService = new ActionService(this, playerDirectory, auditService, pendingActionService,
                 backupService, inventoryService, statsService, this::publishRosterChange);
         staffService = new StaffService(database, new dev.aloramia.playermanager.auth.PasswordHasher());
-        chatService = new ChatService(database, liveEvents);
+        chatService = new ChatService(database, liveEvents, pluginConfig.chatLogLimit(), getLogger());
+        chatService.pruneHistory();
         discordService = new DiscordService(pluginConfig, getLogger());
         reportService = new ReportService(database, liveEvents, discordService);
 
@@ -151,7 +152,7 @@ public final class PlayerManagerPlugin extends JavaPlugin {
         new StatsRoutes(statsService).register(router);
         new StaffRoutes(staffService).register(router);
         new ReportRoutes(reportService).register(router);
-        new LiveRoutes(chatService, this).register(router);
+        new LiveRoutes(chatService, this, pluginConfig).register(router);
 
         webServer = new WebServer(pluginConfig.bindAddress(), pluginConfig.port(), router, getLogger());
         try {

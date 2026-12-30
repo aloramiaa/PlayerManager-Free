@@ -153,8 +153,8 @@ console:
 | `playtime-checkpoint-seconds` | `60` | How often playtime is checkpointed and online stats/inventory snapshots refresh. |
 | `discord.enabled` | `false` | Send Discord webhook alerts for new reports and bans. |
 | `discord.webhook-url` | `""` | Discord webhook URL used when `discord.enabled` is `true`. |
-| `chat.log-limit` | `200` | Maximum chat messages kept in the live buffer (50–1000). |
-| `console.enabled` | `true` | Allow sending commands from the panel console (still requires permission). |
+| `chat.log-limit` | `200` | Maximum chat messages kept in history (50–1000); older rows are trimmed at startup. |
+| `console.enabled` | `true` | Allow sending commands from the panel console. When `false` the panel hides the console and the server rejects every console command (permission still required when enabled). |
 
 ### Discord webhook alerts
 

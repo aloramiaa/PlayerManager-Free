@@ -1,6 +1,7 @@
 package dev.aloramia.playermanager.live;
 
 import dev.aloramia.playermanager.db.Database;
+import dev.aloramia.playermanager.db.DatabaseException;
 import dev.aloramia.playermanager.web.LiveEvents;
 import io.papermc.paper.event.player.AsyncChatEvent;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -13,12 +14,15 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.logging.Logger;
 
 /**
- * Captures player chat messages and streams them to the panel via SSE.
- * Messages are stored in a ring buffer and persisted to the chat_log table.
+ * Captures player chat messages, persists them to the chat_log table and
+ * streams new messages to the panel via SSE. History reads come from the
+ * database so restarting the server does not wipe what staff can see.
  */
 public final class ChatService implements Listener {
 
@@ -31,99 +35,102 @@ public final class ChatService implements Listener {
     ) {
     }
 
-    private static final int MAX_BUFFER_SIZE = 200;
+    /**
+     * Vanilla clients cap chat at 256 characters; modified clients can send
+     * much more. Everything longer is truncated so the database, the SSE
+     * frames and the panel stay bounded.
+     */
+    public static final int MAX_MESSAGE_LENGTH = 320;
 
     private final Database database;
     private final LiveEvents liveEvents;
-    private final List<ChatMessage> buffer = new ArrayList<>();
+    private final Logger logger;
+    private final int retentionLimit;
 
-    public ChatService(Database database, LiveEvents liveEvents) {
+    public ChatService(Database database, LiveEvents liveEvents, int retentionLimit, Logger logger) {
         this.database = database;
         this.liveEvents = liveEvents;
+        this.retentionLimit = Math.max(50, retentionLimit);
+        this.logger = logger;
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onChat(AsyncChatEvent event) {
         Player player = event.getPlayer();
-        String message = PlainTextComponentSerializer.plainText().serialize(event.message()).trim();
+        String message = sanitizeMessage(
+                PlainTextComponentSerializer.plainText().serialize(event.message()).trim());
         if (message.isEmpty()) {
             return;
         }
 
         long now = System.currentTimeMillis();
-        ChatMessage chatMessage = new ChatMessage(
-                -1, // Will be assigned by database
-                player.getUniqueId().toString(),
-                player.getName(),
-                message,
-                now
-        );
-
-        // Store in buffer
-        synchronized (buffer) {
-            buffer.add(chatMessage);
-            if (buffer.size() > MAX_BUFFER_SIZE) {
-                buffer.remove(0);
-            }
-        }
-
-        // Persist to database
-        database.with(connection -> {
-            try (PreparedStatement statement = connection.prepareStatement(
-                    "INSERT INTO chat_log (player_uuid, player_name, message, created_at) VALUES (?, ?, ?, ?)",
-                    Statement.RETURN_GENERATED_KEYS)) {
-                statement.setString(1, chatMessage.playerUuid());
-                statement.setString(2, chatMessage.playerName());
-                statement.setString(3, chatMessage.message());
-                statement.setLong(4, chatMessage.createdAt());
-                statement.executeUpdate();
-                try (ResultSet keys = statement.getGeneratedKeys()) {
-                    if (keys.next()) {
-                        long id = keys.getLong(1);
-                        ChatMessage stored = new ChatMessage(id, chatMessage.playerUuid(), chatMessage.playerName(), chatMessage.message(), chatMessage.createdAt());
-                        synchronized (buffer) {
-                            if (!buffer.isEmpty()) {
-                                buffer.set(buffer.size() - 1, stored);
-                            }
+        try {
+            database.with(connection -> {
+                try (PreparedStatement statement = connection.prepareStatement(
+                        "INSERT INTO chat_log (player_uuid, player_name, message, created_at) VALUES (?, ?, ?, ?)",
+                        Statement.RETURN_GENERATED_KEYS)) {
+                    statement.setString(1, player.getUniqueId().toString());
+                    statement.setString(2, player.getName());
+                    statement.setString(3, message);
+                    statement.setLong(4, now);
+                    statement.executeUpdate();
+                    try (ResultSet keys = statement.getGeneratedKeys()) {
+                        if (keys.next()) {
+                            long id = keys.getLong(1);
+                            liveEvents.send("chat.message", Map.of(
+                                    "id", id,
+                                    "uuid", player.getUniqueId().toString(),
+                                    "name", player.getName(),
+                                    "message", message,
+                                    "createdAt", now
+                            ));
                         }
-                        // Stream to panel
-                        liveEvents.send("chat.message", Map.of(
-                                "id", id,
-                                "uuid", chatMessage.playerUuid(),
-                                "name", chatMessage.playerName(),
-                                "message", chatMessage.message(),
-                                "createdAt", chatMessage.createdAt()
-                        ));
                     }
+                    return null;
                 }
-                return null;
-            }
-        });
+            });
+        } catch (DatabaseException e) {
+            logger.warning("Could not persist chat message: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Trims chat history to the most recent {@code retentionLimit} messages.
+     * Runs once at startup so a long-running server cannot grow the table
+     * without bound.
+     */
+    public void pruneHistory() {
+        try {
+            database.with(connection -> {
+                try (PreparedStatement statement = connection.prepareStatement("""
+                        DELETE FROM chat_log
+                        WHERE id <= (SELECT MAX(id) - ? FROM chat_log)
+                        """)) {
+                    statement.setInt(1, retentionLimit);
+                    return statement.executeUpdate();
+                }
+            });
+        } catch (DatabaseException e) {
+            logger.warning("Could not trim chat history: " + e.getMessage());
+        }
     }
 
     public List<ChatMessage> getRecentMessages(int limit) {
-        int safeLimit = Math.max(1, Math.min(limit, MAX_BUFFER_SIZE));
-        List<ChatMessage> messages = database.with(connection -> {
+        int safeLimit = Math.max(1, Math.min(limit, 200));
+        return database.with(connection -> {
             List<ChatMessage> rows = new ArrayList<>();
             try (PreparedStatement statement = connection.prepareStatement(
                     "SELECT id, player_uuid, player_name, message, created_at FROM chat_log ORDER BY id DESC LIMIT ?")) {
                 statement.setInt(1, safeLimit);
                 try (ResultSet result = statement.executeQuery()) {
                     while (result.next()) {
-                        rows.add(new ChatMessage(
-                                result.getLong("id"),
-                                result.getString("player_uuid"),
-                                result.getString("player_name"),
-                                result.getString("message"),
-                                result.getLong("created_at")
-                        ));
+                        rows.add(mapRow(result));
                     }
                 }
             }
-            java.util.Collections.reverse(rows);
+            Collections.reverse(rows);
             return rows;
         });
-        return messages;
     }
 
     public List<ChatMessage> getMessagesFromDb(long afterId, int limit) {
@@ -135,17 +142,32 @@ public final class ChatService implements Listener {
                 statement.setInt(2, Math.max(1, Math.min(limit, 100)));
                 try (ResultSet result = statement.executeQuery()) {
                     while (result.next()) {
-                        messages.add(new ChatMessage(
-                                result.getLong("id"),
-                                result.getString("player_uuid"),
-                                result.getString("player_name"),
-                                result.getString("message"),
-                                result.getLong("created_at")
-                        ));
+                        messages.add(mapRow(result));
                     }
                 }
             }
             return messages;
         });
+    }
+
+    /**
+     * Trims and bounds a captured chat message. Exposed for tests.
+     */
+    static String sanitizeMessage(String raw) {
+        String message = raw == null ? "" : raw.trim();
+        if (message.length() <= MAX_MESSAGE_LENGTH) {
+            return message;
+        }
+        return message.substring(0, MAX_MESSAGE_LENGTH - 1) + "…";
+    }
+
+    private static ChatMessage mapRow(ResultSet result) throws java.sql.SQLException {
+        return new ChatMessage(
+                result.getLong("id"),
+                result.getString("player_uuid"),
+                result.getString("player_name"),
+                result.getString("message"),
+                result.getLong("created_at")
+        );
     }
 }

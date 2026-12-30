@@ -1,5 +1,6 @@
 package dev.aloramia.playermanager.web;
 
+import dev.aloramia.playermanager.config.PluginConfig;
 import dev.aloramia.playermanager.live.ChatService;
 import dev.aloramia.playermanager.moderation.Permissions;
 import org.bukkit.Bukkit;
@@ -21,10 +22,12 @@ public final class LiveRoutes {
 
     private final ChatService chat;
     private final JavaPlugin plugin;
+    private final PluginConfig config;
 
-    public LiveRoutes(ChatService chat, JavaPlugin plugin) {
+    public LiveRoutes(ChatService chat, JavaPlugin plugin, PluginConfig config) {
         this.chat = chat;
         this.plugin = plugin;
+        this.config = config;
     }
 
     public void register(Router router) {
@@ -49,6 +52,9 @@ public final class LiveRoutes {
 
     private Response sendConsoleCommand(RequestContext context) {
         requirePermission(context);
+        if (!config.consoleEnabled()) {
+            throw ApiException.forbidden("console_disabled", "The panel console is disabled in config.yml.");
+        }
         if (!Permissions.can(context.requireSession().account(), Permissions.CONSOLE)) {
             throw ApiException.forbidden("permission_denied", "Your account cannot send console commands.");
         }

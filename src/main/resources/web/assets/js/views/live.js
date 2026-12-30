@@ -10,7 +10,7 @@ const CONSOLE_PERMISSION = 'playermanager.console';
 export function mountLive(root, ctx) {
   const account = ctx.state.session?.account;
   const canView = can(account, VIEW_PERMISSION);
-  const canConsole = can(account, CONSOLE_PERMISSION);
+  const canConsole = can(account, CONSOLE_PERMISSION) && ctx.state.consoleEnabled !== false;
 
   let disposed = false;
   let messages = [];

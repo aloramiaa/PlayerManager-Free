@@ -33,9 +33,11 @@ discord:
 
 # Live chat capture and console access.
 chat:
-  # Maximum number of chat messages to keep in the live buffer (50-1000).
+  # Maximum number of chat messages kept in history (50-1000). Older messages
+  # are trimmed from the database at startup.
   log-limit: 200
 
 console:
-  # Allow sending commands from the panel console.
+  # Allow sending commands from the panel console. When false the panel
+  # hides the console and the server rejects every console command.
   enabled: true
