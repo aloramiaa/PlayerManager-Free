@@ -2,14 +2,14 @@ package dev.aloramia.playermanager.reports;
 
 import dev.aloramia.playermanager.config.PluginConfig;
 import dev.aloramia.playermanager.moderation.Punishment;
+import dev.aloramia.playermanager.web.Json;
 
-import java.io.IOException;
-import java.io.OutputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.Map;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -71,9 +71,10 @@ public final class DiscordService {
     }
 
     private void sendWebhook(String message) {
-        String payload = """
-                {"content": "%s"}
-                """.formatted(message.replace("\"", "\\\"").replace("\n", "\\n"));
+        // Gson escapes backslashes, control characters and quotes correctly;
+        // report reasons and names are player-controlled, so hand-rolled
+        // escaping would let odd characters corrupt the whole alert.
+        String payload = Json.GSON.toJson(Map.of("content", message));
 
         try {
             HttpRequest request = HttpRequest.newBuilder()
