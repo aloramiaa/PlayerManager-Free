@@ -11,8 +11,10 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
@@ -74,7 +76,7 @@ public final class AuthService {
                     if (!keys.next()) {
                         throw new SQLException("No account id was returned");
                     }
-                    return new Account(keys.getLong(1), username, username, hash, "owner", false, now, null);
+                    return new Account(keys.getLong(1), username, username, hash, "owner", false, now, null, List.of("*"));
                 }
             }
         });
@@ -110,9 +112,10 @@ public final class AuthService {
             return null;
         });
 
+        List<String> permissions = loadPermissions(account.role());
         return Optional.of(new Account(
                 account.id(), account.username(), account.displayName(), account.passwordHash(),
-                account.role(), false, account.createdAt(), now));
+                account.role(), false, account.createdAt(), now, permissions));
     }
 
     public CreatedSession createSession(Account account, String ip) {
@@ -155,9 +158,10 @@ public final class AuthService {
             try (PreparedStatement statement = connection.prepareStatement("""
                     SELECT s.token_hash, s.csrf_token, s.created_at, s.expires_at, s.last_seen_at,
                            a.id, a.username, a.display_name, a.password_hash, a.role, a.disabled,
-                           a.created_at, a.last_login_at
+                           a.created_at, a.last_login_at, r.permissions
                     FROM web_sessions s
                     JOIN accounts a ON a.id = s.account_id
+                    LEFT JOIN staff_roles r ON r.name = a.role COLLATE NOCASE
                     WHERE s.token_hash = ?
                     """)) {
                 statement.setString(1, tokenHash);
@@ -165,6 +169,10 @@ public final class AuthService {
                     if (!result.next()) {
                         return Optional.empty();
                     }
+                    String roleName = result.getString("role");
+                    List<String> permissions = "owner".equalsIgnoreCase(roleName)
+                            ? List.of("*")
+                            : parsePermissions(result.getString("permissions") != null ? result.getString("permissions") : "[]");
                     return Optional.of(new ResolvedSession(
                             new Session(
                                     result.getString("token_hash"),
@@ -179,10 +187,11 @@ public final class AuthService {
                                     result.getString("username"),
                                     result.getString("display_name"),
                                     result.getString("password_hash"),
-                                    result.getString("role"),
+                                    roleName,
                                     result.getInt("disabled") != 0,
                                     result.getLong("created_at"),
-                                    nullableLong(result, "last_login_at")
+                                    nullableLong(result, "last_login_at"),
+                                    permissions
                             )
                     ));
                 }
@@ -289,6 +298,40 @@ public final class AuthService {
         }
     }
 
+    private List<String> loadPermissions(String roleName) {
+        if ("owner".equalsIgnoreCase(roleName)) {
+            return List.of("*");
+        }
+        return database.with(connection -> {
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "SELECT permissions FROM staff_roles WHERE name = ? COLLATE NOCASE")) {
+                statement.setString(1, roleName);
+                try (ResultSet result = statement.executeQuery()) {
+                    if (!result.next()) {
+                        return List.of();
+                    }
+                    String json = result.getString("permissions");
+                    return parsePermissions(json);
+                }
+            }
+        });
+    }
+
+    private static List<String> parsePermissions(String json) {
+        if (json == null || json.isBlank() || json.equals("[]")) {
+            return List.of();
+        }
+        List<String> permissions = new ArrayList<>();
+        String cleaned = json.replace("[", "").replace("]", "").replace("\"", "");
+        for (String part : cleaned.split(",")) {
+            String trimmed = part.trim();
+            if (!trimmed.isEmpty()) {
+                permissions.add(trimmed);
+            }
+        }
+        return List.copyOf(permissions);
+    }
+
     private Optional<Account> findByUsername(String username) {
         if (username.isEmpty()) {
             return Optional.empty();
@@ -329,7 +372,8 @@ public final class AuthService {
                 result.getString("role"),
                 result.getInt("disabled") != 0,
                 result.getLong("created_at"),
-                nullableLong(result, "last_login_at")
+                nullableLong(result, "last_login_at"),
+                List.of()
         );
     }
 

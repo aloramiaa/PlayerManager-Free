@@ -39,6 +39,10 @@ public final class Permissions {
     public static final String INVENTORY_VIEW = "playermanager.inventory.view";
     public static final String INVENTORY_EDIT = "playermanager.inventory.edit";
 
+    public static final String STAFF_MANAGE = "playermanager.staff.manage";
+    public static final String CONSOLE = "playermanager.console";
+    public static final String REPORT = "playermanager.report";
+
     private Permissions() {
     }
 

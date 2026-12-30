@@ -9,11 +9,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class PermissionsTest {
 
     private static Account owner() {
-        return new Account(1L, "aloramia", "aloramia", "unused", "owner", false, 1L, null);
+        return new Account(1L, "aloramia", "aloramia", "unused", "owner", false, 1L, null, java.util.List.of("*"));
     }
 
     private static Account staff() {
-        return new Account(2L, "mod", "Mod", "unused", "moderator", false, 1L, null);
+        return new Account(2L, "mod", "Mod", "unused", "moderator", false, 1L, null, java.util.List.of());
     }
 
     @Test

@@ -10,7 +10,8 @@ public record Account(
         String role,
         boolean disabled,
         long createdAt,
-        Long lastLoginAt
+        Long lastLoginAt,
+        List<String> permissions
 ) {
 
     public boolean isOwner() {
@@ -18,6 +19,10 @@ public record Account(
     }
 
     public List<String> permissions() {
-        return isOwner() ? List.of("*") : List.of();
+        return permissions == null ? (isOwner() ? List.of("*") : List.of()) : permissions;
+    }
+
+    public Account withPermissions(List<String> rolePermissions) {
+        return new Account(id, username, displayName, passwordHash, role, disabled, createdAt, lastLoginAt, rolePermissions);
     }
 }
