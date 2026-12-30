@@ -12,7 +12,11 @@ public record PluginConfig(
         String publicUrl,
         boolean skinsEnabled,
         Duration skinCacheDuration,
-        int playtimeCheckpointSeconds
+        int playtimeCheckpointSeconds,
+        boolean discordWebhooksEnabled,
+        String discordWebhookUrl,
+        int chatLogLimit,
+        boolean consoleEnabled
 ) {
 
     public static PluginConfig from(FileConfiguration config) {
@@ -34,6 +38,11 @@ public record PluginConfig(
             publicUrl = publicUrl.substring(0, publicUrl.length() - 1);
         }
 
+        String discordWebhookUrl = config.getString("discord.webhook-url", "").trim();
+        boolean discordEnabled = config.getBoolean("discord.enabled", false) && !discordWebhookUrl.isEmpty();
+        int chatLimit = Math.clamp(config.getInt("chat.log-limit", 200), 50, 1000);
+        boolean consoleEnabled = config.getBoolean("console.enabled", true);
+
         return new PluginConfig(
                 bind,
                 port,
@@ -42,7 +51,11 @@ public record PluginConfig(
                 publicUrl,
                 config.getBoolean("skins.enabled", true),
                 Duration.ofHours(skinHours),
-                checkpoint
+                checkpoint,
+                discordEnabled,
+                discordWebhookUrl,
+                chatLimit,
+                consoleEnabled
         );
     }
 

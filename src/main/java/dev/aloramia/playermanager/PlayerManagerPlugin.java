@@ -7,10 +7,14 @@ import dev.aloramia.playermanager.actions.PendingActionService;
 import dev.aloramia.playermanager.actions.PlayerBackupService;
 import dev.aloramia.playermanager.auth.AuthService;
 import dev.aloramia.playermanager.auth.SetupService;
+import dev.aloramia.playermanager.auth.StaffService;
 import dev.aloramia.playermanager.config.PluginConfig;
 import dev.aloramia.playermanager.db.Database;
 import dev.aloramia.playermanager.inventory.InventoryService;
 import dev.aloramia.playermanager.inventory.InventorySnapshotService;
+import dev.aloramia.playermanager.live.ChatService;
+import dev.aloramia.playermanager.reports.DiscordService;
+import dev.aloramia.playermanager.reports.ReportService;
 import dev.aloramia.playermanager.moderation.AuditService;
 import dev.aloramia.playermanager.moderation.ModerationListener;
 import dev.aloramia.playermanager.moderation.ModerationService;
@@ -30,10 +34,14 @@ import dev.aloramia.playermanager.web.InventoryRoutes;
 import dev.aloramia.playermanager.web.LiveEvents;
 import dev.aloramia.playermanager.web.ModerationRoutes;
 import dev.aloramia.playermanager.web.Router;
+import dev.aloramia.playermanager.web.StaffRoutes;
 import dev.aloramia.playermanager.web.StatsRoutes;
+import dev.aloramia.playermanager.web.LiveRoutes;
+import dev.aloramia.playermanager.web.ReportRoutes;
 import dev.aloramia.playermanager.web.WebServer;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
+import io.papermc.paper.command.brigadier.argument.ArgumentTypes;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -67,6 +75,10 @@ public final class PlayerManagerPlugin extends JavaPlugin {
     private StatsSnapshotService statsSnapshotService;
     private StatsService statsService;
     private ActionService actionService;
+    private StaffService staffService;
+    private ChatService chatService;
+    private DiscordService discordService;
+    private ReportService reportService;
     private LiveEvents liveEvents;
     private ApiRoutes apiRoutes;
     private WebServer webServer;
@@ -124,6 +136,10 @@ public final class PlayerManagerPlugin extends JavaPlugin {
                 pluginConfig.playtimeCheckpointSeconds());
         actionService = new ActionService(this, playerDirectory, auditService, pendingActionService,
                 backupService, inventoryService, statsService, this::publishRosterChange);
+        staffService = new StaffService(database, new dev.aloramia.playermanager.auth.PasswordHasher());
+        chatService = new ChatService(database, liveEvents);
+        discordService = new DiscordService(pluginConfig, getLogger());
+        reportService = new ReportService(database, liveEvents, discordService);
 
         Router router = new Router(authService);
         apiRoutes = new ApiRoutes(authService, setupService, playerDirectory, skinService, statusService, liveEvents, pluginConfig);
@@ -133,6 +149,9 @@ public final class PlayerManagerPlugin extends JavaPlugin {
         new ActionRoutes(actionService).register(router);
         new InventoryRoutes(actionService).register(router);
         new StatsRoutes(statsService).register(router);
+        new StaffRoutes(staffService).register(router);
+        new ReportRoutes(reportService).register(router);
+        new LiveRoutes(chatService).register(router);
 
         webServer = new WebServer(pluginConfig.bindAddress(), pluginConfig.port(), router, getLogger());
         try {
@@ -155,6 +174,7 @@ public final class PlayerManagerPlugin extends JavaPlugin {
                 new ModerationListener(this, punishmentService, ipRepository), this);
         getServer().getPluginManager().registerEvents(new ActionListener(this, actionService, inventoryService), this);
         getServer().getPluginManager().registerEvents(new StatsListener(this, statsService), this);
+        getServer().getPluginManager().registerEvents(chatService, this);
         registerCommands();
         maintenanceTask = getServer().getScheduler().runTaskTimerAsynchronously(this, apiRoutes::prune, 20L * 60, 20L * 600);
         printStartupBanner();
@@ -225,7 +245,39 @@ public final class PlayerManagerPlugin extends JavaPlugin {
                         return 1;
                     }))
                     .build();
+
+            LiteralCommandNode<CommandSourceStack> reportNode = Commands.literal("report")
+                    .requires(source -> source.getSender().hasPermission("playermanager.report"))
+                    .then(Commands.argument("player", io.papermc.paper.command.brigadier.argument.ArgumentTypes.player())
+                            .then(Commands.argument("reason", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
+                                    .executes(context -> {
+                                        CommandSender sender = context.getSource().getSender();
+                                        if (!(sender instanceof org.bukkit.entity.Player player)) {
+                                            sender.sendMessage(Component.text("Only players can use /report.", NamedTextColor.RED));
+                                            return 0;
+                                        }
+                                        org.bukkit.entity.Player target = context.getArgument("player", org.bukkit.entity.Player.class);
+                                        String reason = com.mojang.brigadier.arguments.StringArgumentType.getString(context, "reason");
+
+                                        try {
+                                            reportService.createReport(
+                                                    player.getUniqueId().toString(),
+                                                    player.getName(),
+                                                    target.getUniqueId().toString(),
+                                                    target.getName(),
+                                                    reason
+                                            );
+                                            player.sendMessage(Component.text("Report filed against " + target.getName() + ". Thank you.", NamedTextColor.GREEN));
+                                        } catch (IllegalArgumentException e) {
+                                            player.sendMessage(Component.text(e.getMessage(), NamedTextColor.RED));
+                                        }
+                                        return 1;
+                                    }))
+                            .build())
+                    .build();
+
             event.registrar().register(node, "PlayerManager-Free panel commands");
+            event.registrar().register(reportNode, "Report a player");
         });
     }
 
