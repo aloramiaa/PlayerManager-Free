@@ -1,0 +1,128 @@
+# FAQ
+
+Short answers. Deeper ones live in the [other docs](README.md).
+
+## General
+
+**Is it free?**
+Yes — MIT licensed, no paid tier, no telemetry, no license server. If it ever
+stops working on a new Paper version, fix it yourself or wait for an update;
+that's the deal with free software.
+
+**Does it work on offline-mode (cracked) servers?**
+Yes. The panel has its own accounts, completely separate from Minecraft
+accounts. On offline-mode servers skins come from generated placeholders
+(deterministic per UUID) instead of Mojang.
+
+**Why can't I log in with my Minecraft account?**
+By design. Panel access is a staff concern, not a player concern. You get one
+owner account (created with the one-time setup code) plus as many staff
+accounts and roles as you want.
+
+**Will it slow my server down?**
+No. SQLite runs in WAL mode with a single serialized writer, status snapshots
+are captured once per second on the main thread, playtime checkpoints and
+inventory/stats snapshots happen every 60 seconds (configurable), and all web
+work runs on virtual threads off the main thread. Player actions dispatch to
+the main thread with a 10-second timeout so a stuck request can't wedge the
+server.
+
+**Does it touch `.dat` files?**
+Never. Every read and write goes through the Paper API. Offline inventories
+and stats come from snapshots the plugin captured through the API while the
+player was last online.
+
+## Setup & access
+
+**I missed the setup code.**
+Run `/playermanager code` **from the server console** while setup is still
+open. In-game it refuses — the code is console-only by design.
+
+**The panel port is taken / it won't start.**
+Change `web.port` in `config.yml` and restart, or set it to `0` for a random
+free port. The actual URL is always printed in the console at startup.
+
+**I lost the owner password. What now?**
+There is deliberately no recovery path — the panel never stores plaintext
+passwords and staff management can't reset the owner. If you're truly locked
+out: stop the server, delete `plugins/PlayerManager-Free/data.db`, restart and
+run first-run setup again. Your world and player data are untouched; you lose
+panel accounts, punishments history, notes, reports and chat history. (A
+console-based owner reset is a reasonable feature request — open an issue.)
+
+**Can I access the panel from my phone / outside my home?**
+Phone: yes, the layout is built for it (bottom tab bar, card lists, sheet
+dialogs). Outside: put it behind a reverse proxy with HTTPS as described in
+[Installation](INSTALLATION.md), or tunnel it (Tailscale/SSH). Don't expose
+plain HTTP to the internet.
+
+## Moderation & actions
+
+**Do bans survive player renames?**
+Yes. Panel bans are written to Paper's *profile* ban list keyed by UUID, and
+the join check matches the UUID, not the name.
+
+**What does an IP ban actually ban?**
+The address the plugin recorded for that player on a previous join — not a
+guess, and not the whole subnet. If the player never joined through this
+server, there's no recorded address to ban.
+
+**Does mute stop private messages?**
+Yes. Muted players are blocked from chat *and* from `/msg`, `/tell`, `/w`,
+`/t` and `/r`.
+
+**A player is offline — can I still act on them?**
+Mostly, yes. Message, teleport, gamemode, give, effects, vitals, clear
+inventory, wipe, reset stats and reset advancements all queue and replay the
+tick they join, in the order you issued them. Only **kill** requires online.
+The profile shows the queue, and you can cancel queued actions.
+
+**Can I undo a wipe?**
+The plugin writes a full snapshot (inventory, ender chest, effects, position,
+vitals, stats, advancements) to `backups/` *before* any destructive action —
+wipe, stats reset, advancement reset. Restoring is currently manual (the
+snapshot is gzipped JSON next to `data.db`); one-click restore is on the
+roadmap, not shipped yet.
+
+**Where do I see what staff did?**
+Moderation → Audit log. Every moderation action, player action, note change
+and whitelist toggle is recorded with actor, target, time and detail. The log
+is append-only.
+
+## Data & privacy
+
+**Who can see chat?**
+Anyone with the moderation view permission. Chat is captured for staff
+monitoring; if that doesn't fit your server, don't install the panel or don't
+grant the permission — there's no per-message filter.
+
+**How long is chat kept?**
+The newest `chat.log-limit` messages (default 200, max 1000). Older rows are
+trimmed at startup. Messages longer than 320 characters are truncated on
+capture.
+
+**What exactly is in `backups/`?**
+One gzipped JSON file per destructive action: UUID, name, timestamp, position,
+game mode, vitals, inventory/ender chest contents (serialized `ItemStack`s),
+active effects, statistics and completed advancements. Nothing else.
+
+**Does the panel phone home?**
+No. The only outbound request the plugin can make is the Discord webhook you
+explicitly configure. Skin fetches go to `*.minecraft.net` only, and only on
+online-mode servers.
+
+## Compatibility
+
+**Does it work with ViaVersion/ViaBackwards?**
+It runs alongside them fine. The panel talks to the Paper API, not the
+protocol, so protocol translation plugins don't affect it.
+
+**Does it conflict with other moderation plugins?**
+It can coexist, but two plugins enforcing bans/mutes independently is how
+servers get confusing states. Pick one source of truth. The panel does write
+to Paper's native ban lists, so vanilla `/ban` and the panel see the same
+bans.
+
+**What Java and Paper versions?**
+Java 25, Paper 26.3 (tested on build 278-stable). Older Paper versions won't
+load the plugin — the API surface it uses is current-generation.

@@ -1,0 +1,113 @@
+# Panel tour
+
+A walk through every screen, what it does, and the details worth noticing.
+Screenshots are from a live test server.
+
+## Shell
+
+![Shell](../assets/screenshots/overview.png)
+
+The sidebar groups navigation into **Panel** (Overview, Players),
+**Moderation** (Moderation, Reports), **Operations** (Stats, Live) and **Team**
+(Staff). The topbar carries the breadcrumb, a live server chip (TPS + online
+count, colored by TPS health), the SSE connection state and the panel version.
+
+On phones the sidebar becomes a slide-in drawer and a **bottom tab bar** takes
+over the four main sections; **More** opens the drawer for the rest.
+
+## Overview
+
+The dashboard: a server hero card (software, build, mode, TPS, chips), four
+stat tiles (players online, peak, slots, uptime — uptime ticks live), the
+online roster with ping and playtime, and a server details panel with the MOTD.
+Everything refreshes over SSE; if the stream drops, the panel falls back to
+polling and the topbar pill tells you which mode you're in.
+
+## Players
+
+![Players](../assets/screenshots/players.png)
+
+The directory. Filter tabs (All / Online / Offline / Banned / Whitelisted /
+Operators) each show a live count, search matches name or UUID, and the table
+shows head, status pills, ping, playtime and last seen. Rows sort online-first,
+then name. Click any row for the full profile. On phones the table becomes
+cards.
+
+## Player profile
+
+![Profile](../assets/screenshots/profile.png)
+
+The hub. Banner, head, name, flags (Online/Offline, OP, Whitelisted, Banned),
+UUID with copy button, and four stat cards (ping, playtime, first seen, last
+seen). Below: the action panel (all player actions with permission-gated
+tiles), punishments, staff notes, the inventory editor and the statistics
+panel. Offline profiles show a **Snapshot** badge on cached data and a queued
+actions block with cancel buttons.
+
+## Inventory editor
+
+![Inventory](../assets/screenshots/inventory.png)
+
+Four tabs — inventory (36 slots, split into storage and hotbar), armor,
+off-hand, ender chest (27). Hover any slot for a rich tooltip: material,
+custom name, amount, durability, enchantments, stored enchantments, armor
+trim, potion, shulker contents. Enchanted items carry the classic purple
+glint; trimmed armor carries a trim dot. The side panel shows the player's 3D
+model (drag to rotate, pause/reset controls, slim/classic detected from the
+skin). Editing: click a slot to set/clear it, edit enchantments and trims, or
+use search & replace across tabs. Offline? You're viewing the last snapshot
+with queued edits overlaid in order.
+
+## Statistics
+
+![Stats panel](../assets/screenshots/stats-panel.png)
+
+Per-player counters (kills, deaths, K/D, mobs, distance, blocks mined, items
+used/picked up), current position and world spawn, and the completed
+advancement history with icons, frames (task/goal/challenge) and first-seen
+times. Online players read live values; offline players show the cached
+snapshot with a **Snapshot · time ago** pill.
+
+## Leaderboards
+
+![Leaderboards](../assets/screenshots/stats.png)
+
+Nine metrics — kills, K/D, mob kills, deaths, blocks mined, distance, items
+used, items picked up, advancements. Zero-value players are filtered out, ties
+break sensibly (kills, then fewer deaths for K/D, then name), online players
+get live values overlaid on cached rows, and every row links to the profile.
+
+## Moderation
+
+![Moderation](../assets/screenshots/moderation.png)
+
+The whitelist switch up top (server-wide, permission-gated, publishes to every
+open panel instantly). Active punishments with type, state, reason, expiry and
+one-click revoke. The audit log lists every moderation and player action with
+actor, target, time and detail — filterable by target and action.
+
+## Reports
+
+![Reports](../assets/screenshots/reports.png)
+
+The inbox for in-game `/report` filings: reporter → target, reason, time,
+Open/Resolved/All filter, pagination, one-click resolve. New reports stream
+in over SSE while you watch.
+
+## Live chat & console
+
+![Live](../assets/screenshots/live.png)
+
+Chat as it happens, persisted so history survives restarts, with relative
+timestamps. The console sender (permission + `console.enabled` required)
+dispatches on the Paper main thread with a 10-second timeout and echoes each
+command and result in the panel.
+
+## Staff
+
+![Staff](../assets/screenshots/staff.png)
+
+Roles on the left (name + granular permission list), staff accounts on the
+right (display name, username, role, last login, disabled state). Create,
+edit, disable, reset passwords, delete. The owner account is shown but
+protected — staff management can't touch it. See [Staff & roles](STAFF-AND-ROLES.md).

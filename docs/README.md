@@ -1,0 +1,24 @@
+# PlayerManager-Free documentation
+
+Everything the main [README](../README.md) doesn't want to be. Start with
+[Installation](INSTALLATION.md) if you just want the panel running; jump
+straight to a feature if you already know what you're looking for.
+
+| Doc | What's inside |
+| --- | --- |
+| [Installation](INSTALLATION.md) | Requirements, first run, the setup code, updates, uninstall, reverse proxy & HTTPS |
+| [Configuration](CONFIGURATION.md) | Every `config.yml` key, Discord webhooks, chat retention, the console kill switch |
+| [Panel tour](PANEL-TOUR.md) | Screen-by-screen walkthrough with screenshots |
+| [Moderation](MODERATION.md) | Punishments, mutes (yes, including PMs), bans, IP bans, pardons, notes, audit log, whitelist |
+| [Player actions](PLAYER-ACTIONS.md) | Every action, the offline queue, backups, wipes and resets, validation limits |
+| [Inventory](INVENTORY.md) | The inventory editor: tabs, enchantments, trims, shulkers, replace, the 3D model |
+| [Statistics](STATISTICS.md) | Counters, position, advancements, leaderboards, resets |
+| [Staff & roles](STAFF-AND-ROLES.md) | Panel accounts, roles, the permission list, owner protections, password changes |
+| [Live chat & console](LIVE-CHAT-AND-CONSOLE.md) | Chat capture, SSE streaming, the console sender and its kill switch |
+| [Reports & Discord](REPORTS-AND-DISCORD.md) | `/report`, the inbox, webhook alerts |
+| [HTTP API](API.md) | Full endpoint reference with auth, CSRF, errors and examples |
+| [Building from source](BUILDING.md) | Gradle, the test suite, the local test server, project layout |
+| [FAQ](FAQ.md) | The questions people actually ask |
+
+Security model and vulnerability reporting live in
+[SECURITY.md](../SECURITY.md) at the repository root.
