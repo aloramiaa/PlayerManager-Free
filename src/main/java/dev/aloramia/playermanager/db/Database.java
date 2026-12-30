@@ -20,7 +20,8 @@ public final class Database implements AutoCloseable {
             new Migration(2, "db/migrations/V2__moderation.sql"),
             new Migration(3, "db/migrations/V3__actions.sql"),
             new Migration(4, "db/migrations/V4__inventory.sql"),
-            new Migration(5, "db/migrations/V5__stats.sql")
+            new Migration(5, "db/migrations/V5__stats.sql"),
+            new Migration(6, "db/migrations/V6__staff_reports_chat.sql")
     );
 
     private final Connection connection;
