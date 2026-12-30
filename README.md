@@ -6,13 +6,13 @@
 
 [![Paper](https://img.shields.io/badge/Paper-26.3-4b9cdb?style=flat-square)](https://papermc.io/)
 [![Java](https://img.shields.io/badge/Java-25-f89820?style=flat-square)](https://adoptium.net/)
-[![Version](https://img.shields.io/badge/version-0.5.0-7c7cf6?style=flat-square)](https://github.com/aloramiaa/PlayerManager-Free/releases)
+[![Version](https://img.shields.io/badge/version-1.0.0-7c7cf6?style=flat-square)](https://github.com/aloramiaa/PlayerManager-Free/releases)
 
 </div>
 
 PlayerManager-Free runs inside your Paper server and serves a private web panel from the plugin jar itself. No Node build step, no external CDN, no telemetry, and no `.dat` file editing — staff tools go through the Paper API so the server stays aware of every change.
 
-The first five releases cover the essentials: a secure panel with player profiles, a full moderation workflow, player actions that work immediately for online players or queue cleanly for the next join, an inventory editor with 3D skin preview, and player statistics with leaderboards.
+PlayerManager-Free is a complete player management solution for Paper 26.3 servers. It covers secure panel access, a full moderation workflow, player actions that work immediately or queue for offline players, an inventory editor with 3D skin preview, player statistics with leaderboards, staff account management, live chat and console monitoring, player reports with Discord alerts, and a mobile-friendly layout.
 
 ---
 
@@ -86,6 +86,28 @@ The first five releases cover the essentials: a secure panel with player profile
 - Reset statistics or reset advancements from the profile panel, with confirmation, audit entry and backup; offline resets queue and replay on the next join
 - Leaderboards page with nine metrics, zero-value filtering, K/D tie-breaking, live values overlaid for online players and links back to profiles
 
+### Staff management
+
+- Create and manage staff accounts with separate panel logins
+- Define custom roles with granular permission sets
+- Assign roles to staff accounts and manage access
+- Reset staff passwords and disable accounts
+- Owner account always has full permissions and cannot be deleted
+
+### Reports and Discord alerts
+
+- In-game `/report <player> <reason>` command with cooldown
+- Reports inbox with open/resolved/all filters
+- Discord webhook alerts for new reports and bans
+- Resolve reports from the panel with audit trail
+
+### Live chat and console
+
+- Real-time chat monitoring via Server-Sent Events
+- Console command sender with permission gating
+- Chat messages persisted to database for history
+- Connection status indicator and polling fallback
+
 ## Requirements
 
 | Requirement | Version |
@@ -102,7 +124,7 @@ The first five releases cover the essentials: a secure panel with player profile
 3. Start the server once. The console prints the panel URL and a first-run setup code:
 
    ```text
-   [PlayerManager-Free]  PlayerManager-Free 0.5.0 by aloramia
+   [PlayerManager-Free]  PlayerManager-Free 1.0.0 by aloramia
    [PlayerManager-Free]  Panel: http://localhost:8080
    [PlayerManager-Free]  First-run setup code: XXXXX-XXXXX
    ```
@@ -170,6 +192,14 @@ Every endpoint checks its permission on the server regardless of what the panel 
 | --- | --- |
 | `playermanager.stats.view` | Viewing player statistics, positions, advancement history and leaderboards |
 
+### Staff and extras permissions
+
+| Permission | Allows |
+| --- | --- |
+| `playermanager.staff.manage` | Creating and managing staff accounts and roles |
+| `playermanager.console` | Sending commands from the panel console |
+| `playermanager.report` | Using the `/report` command in-game |
+
 ## Configuration
 
 `plugins/PlayerManager-Free/config.yml`:
@@ -187,6 +217,16 @@ skins:
   cache-hours: 24
 
 playtime-checkpoint-seconds: 60
+
+discord:
+  enabled: false
+  webhook-url: ""
+
+chat:
+  log-limit: 200
+
+console:
+  enabled: true
 ```
 
 | Key | Default | Notes |
@@ -199,6 +239,10 @@ playtime-checkpoint-seconds: 60
 | `skins.enabled` | `true` | Fetch and cache player skins. |
 | `skins.cache-hours` | `24` | How long a cached skin is reused before refreshing. |
 | `playtime-checkpoint-seconds` | `60` | How often playtime is checkpointed and online statistics snapshots are refreshed while players are online. |
+| `discord.enabled` | `false` | Send Discord webhook alerts for bans and reports. |
+| `discord.webhook-url` | `""` | Discord webhook URL for alerts. |
+| `chat.log-limit` | `200` | Maximum number of chat messages to keep in the live buffer (50-1000). |
+| `console.enabled` | `true` | Allow sending commands from the panel console. |
 
 ### HTTPS and reverse proxy
 
@@ -270,6 +314,9 @@ The panel is backed by a JSON API on the same port. Authentication uses the `pm_
 | Player actions | `GET /api/players/{uuid}/actions` plus `message`, `teleport`, `gamemode`, `kill`, `heal`, `feed`, `give`, `effects`, `vitals`, `inventory/clear`, `wipe`, `stats/reset`, `advancements/reset` and `DELETE /api/actions/pending/{id}` |
 | Inventory | `GET /api/players/{uuid}/inventory`; `PUT` / `DELETE /api/players/{uuid}/inventory/{tab}/{slot}`; `POST /api/players/{uuid}/inventory/{tab}/clear`; `POST /api/players/{uuid}/inventory/{tab}/{slot}/enchantments`; `POST /api/players/{uuid}/inventory/{tab}/{slot}/trim`; `POST /api/players/{uuid}/inventory/replace` |
 | Stats | `GET /api/players/{uuid}/stats`, `GET /api/stats/leaderboards?metric=...&limit=...` |
+| Staff | `GET/POST /api/staff`, `PUT/DELETE /api/staff/{id}`, `POST /api/staff/{id}/password`, `GET/POST /api/staff/roles`, `PUT/DELETE /api/staff/roles/{id}` |
+| Reports | `GET /api/reports`, `POST /api/reports/{id}/resolve` |
+| Live | `GET /api/live/chat`, `POST /api/live/console` |
 | Live events | `GET /api/events` (Server-Sent Events) |
 
 Action requests return `{ queued, action, summary, pendingId?, backupId? }` — `202` when queued for an offline player, `200` when applied immediately. Errors use `{ error: { code, message } }` with matching HTTP statuses (`400`, `401`, `403`, `404`, `409`, `429`, `5xx`).
@@ -322,7 +369,7 @@ By default the panel listens on `http://127.0.0.1:18080` and the game on port `2
 | `v0.3.0` | Player actions: online apply, offline queue, effects, vitals and wipe backups |
 | `v0.4.0` | Inventory editing: inventory/armor/off-hand/ender chest, item search and hover details, shulker previews, 3D player model |
 | `v0.5.0` | Stats: position, world, kills/deaths/KDR, distance, blocks mined, mobs killed, advancements and leaderboards |
-| `v1.0.0` | Extras: live chat and console, staff accounts and roles, full backup/undo, Discord alerts, `/report` and mobile polish |
+| `v1.0.0` | Extras: live chat and console, staff accounts and roles, Discord alerts, `/report` command and reports inbox |
 
 ---
 
