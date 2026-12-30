@@ -17,14 +17,18 @@ packaged inside the jar. There is nothing else to install.
    [releases page](https://github.com/aloramiaa/PlayerManager-Free/releases),
    or [build it yourself](BUILDING.md).
 2. Copy it into your server's `plugins/` folder.
-3. Start (or restart) Paper. On first start the console prints:
+3. Start (or restart) Paper. On first start the console prints the banner:
 
    ```text
-   [PlayerManager-Free] ------------------------------------------------------------
-   [PlayerManager-Free]  PlayerManager-Free 1.1.1 by aloramia
-   [PlayerManager-Free]  Panel: http://localhost:8080
-   [PlayerManager-Free]  First-run setup code: XXXXX-XXXXX
-   [PlayerManager-Free] ------------------------------------------------------------
+    ___ _                   __  __
+   | _ \ |__ _ _  _ ___ _ _|  \/  |__ _ _ _  __ _ __ _ ___ _ _
+   |  _/ / _` | || / -_) '_| |\/| / _` | ' \/ _` | '_/ -_) '_|
+   |_| |_\__,_|\_, \___|_| |_|  |_\__,_|_||_\__,_\__, \___|_|
+               |__/                              |___/
+
+     PlayerManager-Free  v1.2.0  ·  by aloramia  ·  Paper 26.3
+     Panel:  http://localhost:8080
+     Setup code:  XXXXX-XXXXX
    ```
 
 4. Open the panel URL, enter the setup code, and choose your owner username

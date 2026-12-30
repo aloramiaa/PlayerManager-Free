@@ -86,3 +86,25 @@ whatever arrives).
 When enabled, sending still requires the `playermanager.console` permission,
 commands run on the Paper main thread with a 10-second timeout, and every
 send is visible to whoever is at the console.
+
+## `updates`
+
+| Key | Default | Notes |
+| --- | --- | --- |
+| `enabled` | `true` | Check the latest release for a newer version on startup (and via `/playermanager update`). |
+| `auto-install` | `true` | Download and install the new jar automatically (restart required). When `false`, the plugin only notifies you. |
+| `api-url` | GitHub latest-release endpoint | The release endpoint to check. HTTPS required — plain HTTP is accepted only for loopback hosts, for local mirrors. |
+
+The updater verifies every download (valid zip + `paper-plugin.yml` declaring
+the expected version) before touching anything, keeps the old jar as `.bak`,
+and can never leave the server without a loadable plugin. Full details:
+[UPDATES.md](UPDATES.md).
+
+## `terminal`
+
+| Key | Default | Notes |
+| --- | --- | --- |
+| `animation` | `true` | Play the startup banner line by line instead of all at once. |
+
+Colors are truecolor ANSI and only emitted when a real console is attached —
+under `nohup`/systemd the output stays plain text for clean log files.

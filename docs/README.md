@@ -16,6 +16,7 @@ straight to a feature if you already know what you're looking for.
 | [Staff & roles](STAFF-AND-ROLES.md) | Panel accounts, roles, the permission list, owner protections, password changes |
 | [Live chat & console](LIVE-CHAT-AND-CONSOLE.md) | Chat capture, SSE streaming, the console sender and its kill switch |
 | [Reports & Discord](REPORTS-AND-DISCORD.md) | `/report`, the inbox, webhook alerts |
+| [Updates & console](UPDATES.md) | Self-update flow, `/playermanager update`, the startup banner |
 | [HTTP API](API.md) | Full endpoint reference with auth, CSRF, errors and examples |
 | [Building from source](BUILDING.md) | Gradle, the test suite, the local test server, project layout |
 | [FAQ](FAQ.md) | The questions people actually ask |

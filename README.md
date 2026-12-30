@@ -10,13 +10,13 @@
   <a href="LICENSE"><img src="https://img.shields.io/github/license/aloramiaa/PlayerManager-Free?style=flat-square&color=blue" alt="MIT License"></a>
 </p>
 
-<h3 align="center">The complete player management panel for Paper 26.3 — one jar, zero Node, zero .dat edits.</h3>
+<h3 align="center">Everything your Paper 26.3 server's players need handled — moderation, inventories,<br>stats, chat and console — in a single jar. No Node. No .dat edits. No telemetry.</h3>
 
 <p align="center">
-  <a href="docs/INSTALLATION.md"><b>Install</b></a> ·
-  <a href="docs/PANEL-TOUR.md"><b>Take the tour</b></a> ·
-  <a href="docs/FAQ.md"><b>FAQ</b></a ·
-  <a href="docs/API.md"><b>API</b></a ·
+  <a href="docs/INSTALLATION.md"><b>Install</b></a>&nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="docs/PANEL-TOUR.md"><b>Take the tour</b></a>&nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="docs/FAQ.md"><b>FAQ</b></a>&nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="docs/API.md"><b>API</b></a>&nbsp;&nbsp;·&nbsp;&nbsp;
   <a href="docs/README.md"><b>All docs</b></a>
 </p>
 
@@ -59,6 +59,8 @@ No default credentials exist, and the code dies the moment the owner account doe
 - **Reports** — players file `/report <player> <reason>` in-game; staff triage an inbox with one-click resolve. Optional Discord alerts for reports and bans.
 - **Staff** — multiple panel logins with custom roles and granular permissions. The owner account is untouchable by staff management, by design.
 - **Mobile** — bottom tab bar, card layouts, bottom-sheet dialogs. Built phone-first, not squeezed.
+- **Self-update** — checks GitHub Releases on startup, verifies the download, and installs the new jar for you (one restart to finish). `/playermanager update` checks on demand.
+- **A console worth looking at** — ember-gradient wordmark, live panel URL and setup code, colored only in real terminals.
 
 A few screens:
 
@@ -99,6 +101,7 @@ One-time setup code; PBKDF2 (600k iterations); hashed session tokens in `HttpOnl
 | [Staff & roles](docs/STAFF-AND-ROLES.md) | Accounts, roles, permissions, owner protections |
 | [Live chat & console](docs/LIVE-CHAT-AND-CONSOLE.md) | Chat capture, SSE, console sender |
 | [Reports & Discord](docs/REPORTS-AND-DISCORD.md) | `/report`, inbox, webhook alerts |
+| [Updates & console](docs/UPDATES.md) | Self-update flow, `/playermanager update`, startup banner |
 | [HTTP API](docs/API.md) | Full endpoint reference |
 | [Building from source](docs/BUILDING.md) | Gradle, tests, test server |
 | [FAQ](docs/FAQ.md) | The questions people actually ask |
@@ -111,6 +114,7 @@ One-time setup code; PBKDF2 (600k iterations); hashed session tokens in `HttpOnl
 | `v1.0.0` | Live chat & console, staff accounts & roles, Discord alerts, `/report`, reports inbox, mobile polish |
 | `v1.1.0` | **Ember design overhaul** — new design system, grouped navigation, live TPS topbar, mobile bottom tab bar, bottom-sheet dialogs |
 | `v1.1.1` | **Security & bug-fix audit** — permission-gated sensitive reads, owner-account protection, reserved `owner` role, role-rename integrity, mute bypass closed, `console.enabled` kill switch, bounded chat + history retention, Discord payload escaping, hardened headers, docs suite |
+| `v1.2.0` | **Self-update & terminal overhaul** — startup update checker with verified downloads and safe jar swapping, `/playermanager update`, ember console banner with staged reveal |
 
 Ideas for what's next? [Open an issue](https://github.com/aloramiaa/PlayerManager-Free/issues).
 
