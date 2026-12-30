@@ -106,6 +106,13 @@ export const api = {
   playerIp: (uuid) => request(`/api/players/${encodeURIComponent(uuid)}/ip`),
 
   playerActions: (uuid) => request(`/api/players/${encodeURIComponent(uuid)}/actions`),
+  inventory: (uuid) => request(`/api/players/${encodeURIComponent(uuid)}/inventory`),
+  inventorySetSlot: (uuid, tab, slot, body) => request(`/api/players/${encodeURIComponent(uuid)}/inventory/${encodeURIComponent(tab)}/${encodeURIComponent(slot)}`, { method: 'PUT', body }),
+  inventoryClearSlot: (uuid, tab, slot) => request(`/api/players/${encodeURIComponent(uuid)}/inventory/${encodeURIComponent(tab)}/${encodeURIComponent(slot)}`, { method: 'DELETE' }),
+  inventoryClearTab: (uuid, tab) => request(`/api/players/${encodeURIComponent(uuid)}/inventory/${encodeURIComponent(tab)}/clear`, { method: 'POST', body: {} }),
+  inventoryEnchant: (uuid, tab, slot, enchantments) => request(`/api/players/${encodeURIComponent(uuid)}/inventory/${encodeURIComponent(tab)}/${encodeURIComponent(slot)}/enchantments`, { method: 'POST', body: { enchantments } }),
+  inventoryTrim: (uuid, tab, slot, pattern, material) => request(`/api/players/${encodeURIComponent(uuid)}/inventory/${encodeURIComponent(tab)}/${encodeURIComponent(slot)}/trim`, { method: 'POST', body: { pattern, material } }),
+  inventoryReplace: (uuid, body) => request(`/api/players/${encodeURIComponent(uuid)}/inventory/replace`, { method: 'POST', body }),
   actionMessage: (uuid, message) => request(`/api/players/${encodeURIComponent(uuid)}/actions/message`, { method: 'POST', body: { message } }),
   actionTeleport: (uuid, body) => request(`/api/players/${encodeURIComponent(uuid)}/actions/teleport`, { method: 'POST', body }),
   actionGamemode: (uuid, gamemode) => request(`/api/players/${encodeURIComponent(uuid)}/actions/gamemode`, { method: 'POST', body: { gamemode } }),

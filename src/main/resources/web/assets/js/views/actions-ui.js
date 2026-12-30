@@ -14,6 +14,7 @@ export const ACTION_PERMISSIONS = {
   effects: 'playermanager.actions.effects',
   vitals: 'playermanager.actions.vitals',
   inventory: 'playermanager.actions.inventory',
+  inventoryEdit: 'playermanager.inventory.edit',
   wipe: 'playermanager.actions.wipe',
 };
 
@@ -29,6 +30,12 @@ export const PERMISSION_FOR_ACTION = {
   'effects.clear': 'effects',
   vitals: 'vitals',
   'inventory.clear': 'inventory',
+  'inventory.slot.set': 'inventoryEdit',
+  'inventory.slot.clear': 'inventoryEdit',
+  'inventory.tab.clear': 'inventoryEdit',
+  'inventory.enchant': 'inventoryEdit',
+  'inventory.trim': 'inventoryEdit',
+  'inventory.replace': 'inventoryEdit',
   wipe: 'wipe',
 };
 

@@ -16,7 +16,6 @@ const NAV_ITEMS = [
 ];
 
 const SOON_ITEMS = [
-  { label: 'Inventory', icon: 'box' },
   { label: 'Stats', icon: 'chart' },
   { label: 'Extras', icon: 'sliders' },
 ];
@@ -117,7 +116,7 @@ function shellHtml() {
           <div class="topbar__title" id="topbar-crumb">Overview</div>
           <div class="topbar__right">
             <span class="live-pill" id="live-pill" data-state="connecting"><span class="live-pill__dot" aria-hidden="true"></span><span id="live-pill-text">Connecting</span></span>
-            <span class="topbar__version">v${escapeHtml(state.version || '0.3.0')}</span>
+            <span class="topbar__version">v${escapeHtml(state.version || '0.4.0')}</span>
           </div>
         </header>
         <main class="view" id="view" tabindex="-1"></main>

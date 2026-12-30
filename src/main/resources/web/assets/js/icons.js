@@ -47,6 +47,9 @@ const paths = {
   skull: '<path d="M12 2.5a8 8 0 0 0-8 8c0 2.6 1.2 4.9 3.2 6.4v2.6a2 2 0 0 0 2 2h5.6a2 2 0 0 0 2-2v-2.6c2-1.5 3.2-3.8 3.2-6.4a8 8 0 0 0-8-8z"/><circle cx="9" cy="11" r="1.5"/><circle cx="15" cy="11" r="1.5"/><path d="M10.5 16h3"/>',
   flask: '<path d="M9 3h6"/><path d="M10 3v6l-5.2 8.5A2 2 0 0 0 6.5 21h11a2 2 0 0 0 1.7-3.5L14 9V3"/><path d="M7.5 15h9"/>',
   eraser: '<path d="M8.5 20H20"/><path d="M4.6 15.4l8.2-8.2a2 2 0 0 1 2.8 0l2.2 2.2a2 2 0 0 1 0 2.8L11.6 20H7.5l-2.9-2.9a1.2 1.2 0 0 1 0-1.7z"/><path d="M9 11l4.5 4.5"/>',
+  pause: '<rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>',
+  play: '<path d="M7 4l13 8-13 8z"/>',
+  rotate: '<path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/>',
 };
 
 export function icon(name, size = 18, className = '') {

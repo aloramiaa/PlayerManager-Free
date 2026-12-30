@@ -4,6 +4,7 @@ import { formatDate, formatDateTime, formatNumber, formatPlaytime, isUuid, pingQ
 import { icon } from '../icons.js';
 import { openDialog, openModerationDialog } from '../modal.js';
 import { actionsPanelHtml } from './actions-ui.js';
+import { createInventoryController, INVENTORY_PERMISSIONS } from './inventory.js';
 import { openActionDialog, openCancelPendingDialog } from './player-actions.js';
 import {
   can,
@@ -154,6 +155,8 @@ function profileHtml(player, lastIp) {
       ${lastSeenCard}
     </div>
 
+    <div id="inventory-slot"></div>
+
     <div id="player-actions-slot"></div>
 
     <div id="actions-slot"></div>
@@ -272,6 +275,7 @@ export function mountProfile(root, ctx) {
   let error = null;
   let notFound = false;
   let moderationKey = '';
+  let inventoryController = null;
 
   root.innerHTML = `
     <div class="profile-topbar">
@@ -408,15 +412,24 @@ export function mountProfile(root, ctx) {
     }
   };
 
+  const disposeInventory = () => {
+    if (inventoryController) {
+      inventoryController.dispose();
+      inventoryController = null;
+    }
+  };
+
   const renderBody = () => {
     if (disposed) {
       return;
     }
     if (loading) {
+      disposeInventory();
       body.innerHTML = headSkeleton();
       return;
     }
     if (notFound) {
+      disposeInventory();
       ctx.setTitle('Player not found');
       body.innerHTML = emptyState({
         iconName: 'user',
@@ -427,6 +440,7 @@ export function mountProfile(root, ctx) {
       return;
     }
     if (error && !player) {
+      disposeInventory();
       body.innerHTML = emptyState({
         iconName: 'alert',
         title: 'Could not load this player',
@@ -437,7 +451,41 @@ export function mountProfile(root, ctx) {
       return;
     }
     if (player) {
-      body.innerHTML = profileHtml(player, lastIp);
+      const canViewInventory = can(account, INVENTORY_PERMISSIONS.view);
+      const existingInventory = canViewInventory
+        ? body.querySelector('#inventory-slot[data-inventory-mounted="true"]')
+        : null;
+      if (existingInventory) {
+        // Update the surrounding profile in place so the inventory controller,
+        // skin canvas and hover state are never detached from the document.
+        const template = document.createElement('template');
+        template.innerHTML = profileHtml(player, lastIp);
+        const desired = Array.from(template.content.children);
+        const inventoryIndex = desired.findIndex((node) => node.id === 'inventory-slot');
+        for (const child of Array.from(body.children)) {
+          if (child !== existingInventory) {
+            child.remove();
+          }
+        }
+        for (let i = 0; i < inventoryIndex; i++) {
+          body.insertBefore(desired[i], existingInventory);
+        }
+        for (let i = inventoryIndex + 1; i < desired.length; i++) {
+          body.appendChild(desired[i]);
+        }
+      } else {
+        disposeInventory();
+        body.innerHTML = profileHtml(player, lastIp);
+        const inventorySlot = body.querySelector('#inventory-slot');
+        if (canViewInventory && inventorySlot) {
+          inventorySlot.dataset.inventoryMounted = 'true';
+          inventoryController = createInventoryController(inventorySlot, {
+            account,
+            onChanged: () => afterAction(),
+          });
+        }
+      }
+      inventoryController?.update(player);
       renderPlayerActions();
       renderModeration();
     }
@@ -544,6 +592,7 @@ export function mountProfile(root, ctx) {
 
   const afterAction = () => {
     load({ quiet: true });
+    inventoryController?.refresh({ quiet: true });
   };
 
   const runAction = ({ title, subtitle, confirmLabel, danger = false, withDuration = false, successMessage, call }) => {
@@ -750,6 +799,7 @@ export function mountProfile(root, ctx) {
     const name = action.dataset.action;
     if (name === 'refresh') {
       load({ quiet: true });
+      inventoryController?.refresh({ quiet: true });
     } else if (name === 'retry') {
       load();
     } else if (name === 'copy-uuid') {
@@ -790,7 +840,10 @@ export function mountProfile(root, ctx) {
       return;
     }
     window.clearTimeout(refreshTimer);
-    refreshTimer = window.setTimeout(() => load({ quiet: true }), 350);
+    refreshTimer = window.setTimeout(() => {
+      load({ quiet: true });
+      inventoryController?.refresh({ quiet: true });
+    }, 350);
   };
 
   root.addEventListener('click', onClick);
@@ -799,6 +852,7 @@ export function mountProfile(root, ctx) {
   const pollTimer = window.setInterval(() => {
     if (document.visibilityState === 'visible' && !loading && !notFound) {
       load({ quiet: true });
+      inventoryController?.refresh({ quiet: true });
     }
   }, 30000);
 
@@ -810,6 +864,7 @@ export function mountProfile(root, ctx) {
     disposed = true;
     window.clearTimeout(refreshTimer);
     window.clearInterval(pollTimer);
+    disposeInventory();
     root.removeEventListener('click', onClick);
     root.removeEventListener('submit', onSubmit);
     window.removeEventListener('pm:players', onPlayersEvent);

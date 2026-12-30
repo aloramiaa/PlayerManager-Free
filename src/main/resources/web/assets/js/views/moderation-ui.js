@@ -154,6 +154,12 @@ const ACTION_LABELS = {
   'action.effects.clear': 'Cleared potion effects',
   'action.vitals': 'Edited player vitals',
   'action.inventory.clear': 'Cleared a player\'s inventory',
+  'action.inventory.slot.set': 'Set an inventory slot item',
+  'action.inventory.slot.clear': 'Cleared an inventory slot',
+  'action.inventory.tab.clear': 'Cleared an inventory tab',
+  'action.inventory.enchant': 'Edited item enchantments',
+  'action.inventory.trim': 'Edited an armor trim',
+  'action.inventory.replace': 'Replaced inventory items',
   'action.wipe': 'Wiped player data',
   'action.pending.cancel': 'Cancelled a queued action',
 };

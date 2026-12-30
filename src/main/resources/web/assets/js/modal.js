@@ -20,6 +20,8 @@ export function openDialog({
   onSubmit = null,
   focusSelector = null,
   onMount = null,
+  hideCancel = false,
+  showConfirm = true,
 }) {
   const overlay = document.createElement('div');
   overlay.className = 'modal-overlay';
@@ -34,8 +36,8 @@ export function openDialog({
       </header>
       <div class="modal__body">${bodyHtml}</div>
       <footer class="modal__footer">
-        <button type="button" class="btn btn--secondary" data-modal-close>${escapeHtml(cancelLabel)}</button>
-        <button type="button" class="btn ${danger ? 'btn--danger' : 'btn--primary'}" data-modal-confirm>${escapeHtml(confirmLabel)}</button>
+        ${hideCancel ? '' : `<button type="button" class="btn btn--secondary" data-modal-close>${escapeHtml(cancelLabel)}</button>`}
+        ${showConfirm ? `<button type="button" class="btn ${danger ? 'btn--danger' : 'btn--primary'}" data-modal-confirm>${escapeHtml(confirmLabel)}</button>` : ''}
       </footer>
     </div>`;
   document.body.appendChild(overlay);
@@ -59,6 +61,9 @@ export function openDialog({
   const submit = async () => {
     if (!onSubmit) {
       close();
+      return;
+    }
+    if (!confirmButton) {
       return;
     }
     setButtonBusy(confirmButton, true, 'Working…');
@@ -97,7 +102,8 @@ export function openDialog({
       close();
     } else if (event.key === 'Tab') {
       trapFocus(event);
-    } else if (event.key === 'Enter' && event.target.tagName !== 'TEXTAREA' && document.activeElement !== confirmButton) {
+    } else if (event.key === 'Enter' && event.target.tagName !== 'TEXTAREA'
+      && event.target.tagName !== 'BUTTON' && confirmButton && document.activeElement !== confirmButton) {
       event.preventDefault();
       submit();
     }
@@ -124,7 +130,7 @@ export function openDialog({
 
   window.requestAnimationFrame(() => {
     const target = focusSelector ? overlay.querySelector(focusSelector) : overlay.querySelector('.modal__body input, .modal__body textarea');
-    (target || confirmButton).focus();
+    (target || confirmButton || overlay.querySelector('[data-modal-close]'))?.focus();
   });
 
   return { close };

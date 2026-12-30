@@ -29,7 +29,7 @@ const DEFAULT_EFFECTS = [
 
 let itemIndexPromise = null;
 
-function prettyItemId(id) {
+export function prettyItemId(id) {
   return String(id || '')
     .replace(/^minecraft:/, '')
     .split('_')
@@ -38,7 +38,7 @@ function prettyItemId(id) {
     .join(' ');
 }
 
-function loadItemIndex() {
+export function loadItemIndex() {
   if (!itemIndexPromise) {
     itemIndexPromise = fetch('/icons/index.json', { credentials: 'same-origin' })
       .then((response) => {
@@ -49,15 +49,33 @@ function loadItemIndex() {
       })
       .then((data) => {
         const files = Array.isArray(data?.files) ? data.files : [];
-        return files
+        const items = files
           .filter((file) => /^minecraft__[a-z0-9_]+\.png$/.test(file))
           .map((file) => {
             const base = file.slice('minecraft__'.length, -'.png'.length);
             const id = `minecraft:${base}`;
             return { id, file, label: prettyItemId(id) };
           })
-          .filter((item) => item.id !== 'minecraft:air')
-          .sort((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
+          .filter((item) => item.id !== 'minecraft:air');
+        // Some items only have component-specific icon variants in the export
+        // (potions, enchanted books, stews). Keep them searchable with a
+        // sensible base icon until a component-specific variant applies.
+        const fallbackIcons = {
+          enchanted_book: 'minecraft__book.png',
+          potion: 'minecraft__glass_bottle.png',
+          splash_potion: 'minecraft__glass_bottle.png',
+          lingering_potion: 'minecraft__glass_bottle.png',
+          tipped_arrow: 'minecraft__arrow.png',
+          suspicious_stew: 'minecraft__mushroom_stew.png',
+        };
+        const present = new Set(items.map((item) => item.id));
+        for (const [base, file] of Object.entries(fallbackIcons)) {
+          const id = `minecraft:${base}`;
+          if (!present.has(id) && files.includes(file)) {
+            items.push({ id, file, label: prettyItemId(id) });
+          }
+        }
+        return items.sort((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
       })
       .catch((error) => {
         itemIndexPromise = null;
