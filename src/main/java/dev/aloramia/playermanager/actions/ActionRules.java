@@ -1,5 +1,6 @@
 package dev.aloramia.playermanager.actions;
 
+import dev.aloramia.playermanager.inventory.InventoryRules;
 import dev.aloramia.playermanager.moderation.Permissions;
 import dev.aloramia.playermanager.web.ApiException;
 
@@ -205,6 +206,8 @@ public final class ActionRules {
             case "effects.add", "effects.clear" -> Permissions.ACTION_EFFECTS;
             case "vitals" -> Permissions.ACTION_VITALS;
             case "inventory.clear" -> Permissions.ACTION_INVENTORY;
+            case "inventory.slot.set", "inventory.slot.clear", "inventory.tab.clear",
+                 "inventory.enchant", "inventory.trim", "inventory.replace" -> Permissions.INVENTORY_EDIT;
             case "wipe" -> Permissions.ACTION_WIPE;
             default -> null;
         };
@@ -228,7 +231,7 @@ public final class ActionRules {
             case "vitals" -> describeVitals(data);
             case "inventory.clear" -> "Clear inventory";
             case "wipe" -> "Wipe player data";
-            default -> action;
+            default -> action.startsWith("inventory.") ? InventoryRules.describe(action, data) : action;
         };
     }
 
