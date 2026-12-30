@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/aloramiaa/PlayerManager-Free/releases"><img src="https://img.shields.io/github/v/release/aloramiaa/PlayerManager-Free?style=flat-square&color=7c7cf6&label=release" alt="Latest release"></a>
+  <a href="https://github.com/aloramiaa/PlayerManager-Free/releases"><img src="https://img.shields.io/github/v/release/aloramiaa/PlayerManager-Free?style=flat-square&color=ff6b35&label=release" alt="Latest release"></a>
   <a href="https://github.com/aloramiaa/PlayerManager-Free/releases"><img src="https://img.shields.io/github/downloads/aloramiaa/PlayerManager-Free/total?style=flat-square&color=3ddc97&label=downloads" alt="Downloads"></a>
   <a href="https://papermc.io/"><img src="https://img.shields.io/badge/Paper-26.3-4b9cdb?style=flat-square" alt="Paper 26.3"></a>
   <a href="https://adoptium.net/"><img src="https://img.shields.io/badge/Java-25-f89820?style=flat-square" alt="Java 25"></a>
@@ -34,6 +34,7 @@ Drop one jar into `plugins/`, restart Paper, and you get a fast, private, mobile
 - **Safety built in.** Every admin action is audited, destructive actions write a gzipped backup first, and every endpoint enforces its permission on the server.
 - **Real accounts.** First-run setup is guarded by a one-time console code; panel accounts are separate from Minecraft accounts, with PBKDF2 hashes, hashed session tokens, CSRF protection and rate-limited logins.
 - **Actually complete.** From moderation and inventory editing to statistics, staff roles, live chat, console access, in-game reports and Discord alerts — v1.0.0 ships the whole toolkit.
+- **Designed, not generated.** v1.1.0 rebuilds every screen on the Ember design system: warm graphite surfaces, an ember accent, grouped navigation, a live TPS chip in the topbar and a real mobile tab-bar experience.
 
 > Looking for something lighter than a full Pterodactyl add-on or paid panel? That's the point. Self-host it, own your data, and keep everything in `plugins/PlayerManager-Free/`.
 
@@ -75,7 +76,7 @@ Drop one jar into `plugins/`, restart Paper, and you get a fast, private, mobile
 | **Reports** | In-game `/report <player> <reason>` with cooldown, a panel inbox with filters and one-click resolve |
 | **Live monitoring** | Real-time chat via SSE, persisted chat history and a permission-gated console command sender |
 | **Discord alerts** | Optional webhook notifications for new reports and bans |
-| **Mobile &amp; accessibility** | Responsive layout down to phones, keyboard-friendly dialogs, ARIA labels and reduced-motion support |
+| **Mobile &amp; accessibility** | Bottom tab bar navigation on phones, bottom-sheet dialogs, responsive layout, keyboard-friendly controls, ARIA labels and reduced-motion support |
 
 ---
 
@@ -449,8 +450,9 @@ By default the panel listens on `http://127.0.0.1:18080` and the game on port `2
 | `v0.4.0` | Inventory editing: inventory/armor/off-hand/ender chest, item search and hover details, shulker previews, 3D player model |
 | `v0.5.0` | Stats: position, world, kills/deaths/KDR, distance, blocks mined, mobs killed, advancements and leaderboards |
 | `v1.0.0` | Extras: live chat and console, staff accounts and roles, Discord alerts, `/report` command, reports inbox and mobile polish |
+| `v1.1.0` | **Ember design overhaul**: brand-new visual system, grouped navigation, breadcrumb topbar with live TPS, mobile bottom tab bar, bottom-sheet dialogs, refined tables, inventory, chat and dialogs |
 
-Have an idea for `v1.1`? Open an issue on [GitHub](https://github.com/aloramiaa/PlayerManager-Free/issues).
+Have an idea for `v1.2`? Open an issue on [GitHub](https://github.com/aloramiaa/PlayerManager-Free/issues).
 
 ---
 
