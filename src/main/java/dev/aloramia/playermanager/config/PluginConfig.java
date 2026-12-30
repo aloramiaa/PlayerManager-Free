@@ -16,7 +16,11 @@ public record PluginConfig(
         boolean discordWebhooksEnabled,
         String discordWebhookUrl,
         int chatLogLimit,
-        boolean consoleEnabled
+        boolean consoleEnabled,
+        boolean updatesEnabled,
+        boolean updatesAutoInstall,
+        String updatesApiUrl,
+        boolean terminalAnimation
 ) {
 
     public static PluginConfig from(FileConfiguration config) {
@@ -43,6 +47,12 @@ public record PluginConfig(
         int chatLimit = Math.clamp(config.getInt("chat.log-limit", 200), 50, 1000);
         boolean consoleEnabled = config.getBoolean("console.enabled", true);
 
+        String defaultApiUrl = "https://api.github.com/repos/aloramiaa/PlayerManager-Free/releases/latest";
+        String updatesApiUrl = config.getString("updates.api-url", defaultApiUrl).trim();
+        if (updatesApiUrl.isEmpty()) {
+            updatesApiUrl = defaultApiUrl;
+        }
+
         return new PluginConfig(
                 bind,
                 port,
@@ -55,7 +65,11 @@ public record PluginConfig(
                 discordEnabled,
                 discordWebhookUrl,
                 chatLimit,
-                consoleEnabled
+                consoleEnabled,
+                config.getBoolean("updates.enabled", true),
+                config.getBoolean("updates.auto-install", true),
+                updatesApiUrl,
+                config.getBoolean("terminal.animation", true)
         );
     }
 

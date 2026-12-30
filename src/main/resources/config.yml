@@ -41,3 +41,20 @@ console:
   # Allow sending commands from the panel console. When false the panel
   # hides the console and the server rejects every console command.
   enabled: true
+
+# Self-update from GitHub Releases. On startup the plugin asks the latest
+# release endpoint for a newer version, downloads and verifies the jar, and
+# installs it (a server restart is required to run the new version).
+updates:
+  # Check for a new version on startup (also via /playermanager update).
+  enabled: true
+  # Download and install automatically. When false, the plugin only tells
+  # you that a new version exists.
+  auto-install: true
+  # Latest-release endpoint. Keep GitHub unless you mirror releases locally.
+  api-url: "https://api.github.com/repos/aloramiaa/PlayerManager-Free/releases/latest"
+
+# Console presentation.
+terminal:
+  # Play the startup banner line by line instead of all at once.
+  animation: true

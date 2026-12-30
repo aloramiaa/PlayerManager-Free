@@ -2,6 +2,7 @@ package dev.aloramia.playermanager;
 
 import com.mojang.brigadier.tree.LiteralCommandNode;
 import dev.aloramia.playermanager.actions.ActionListener;
+import dev.aloramia.playermanager.console.ConsoleBranding;
 import dev.aloramia.playermanager.actions.ActionService;
 import dev.aloramia.playermanager.actions.PendingActionService;
 import dev.aloramia.playermanager.actions.PlayerBackupService;
@@ -28,6 +29,7 @@ import dev.aloramia.playermanager.skin.SkinService;
 import dev.aloramia.playermanager.stats.StatsListener;
 import dev.aloramia.playermanager.stats.StatsService;
 import dev.aloramia.playermanager.stats.StatsSnapshotService;
+import dev.aloramia.playermanager.update.UpdateService;
 import dev.aloramia.playermanager.web.ActionRoutes;
 import dev.aloramia.playermanager.web.ApiRoutes;
 import dev.aloramia.playermanager.web.InventoryRoutes;
@@ -51,6 +53,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -83,6 +86,7 @@ public final class PlayerManagerPlugin extends JavaPlugin {
     private ApiRoutes apiRoutes;
     private WebServer webServer;
     private BukkitTask maintenanceTask;
+    private UpdateService updateService;
 
     @Override
     public void onEnable() {
@@ -94,6 +98,10 @@ public final class PlayerManagerPlugin extends JavaPlugin {
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
+
+        updateService = new UpdateService(this, pluginConfig,
+                getFile() == null ? null : getFile().toPath(), getLogger());
+        updateService.applyLeftoversOnStartup();
 
         try {
             database = new Database(getDataFolder().toPath().resolve("data.db"));
@@ -179,10 +187,17 @@ public final class PlayerManagerPlugin extends JavaPlugin {
         registerCommands();
         maintenanceTask = getServer().getScheduler().runTaskTimerAsynchronously(this, apiRoutes::prune, 20L * 60, 20L * 600);
         printStartupBanner();
+        // Let the banner finish before update chatter, so startup output stays tidy.
+        getServer().getScheduler().runTaskLaterAsynchronously(this, updateService::start, 20L * 3);
     }
 
     @Override
     public void onDisable() {
+        if (updateService != null) {
+            // Final chance to install a staged update before the JVM exits.
+            updateService.applyStagedOnShutdown();
+            updateService.shutdown();
+        }
         if (inventoryService != null) {
             for (org.bukkit.entity.Player player : getServer().getOnlinePlayers()) {
                 inventoryService.capture(player);
@@ -228,6 +243,8 @@ public final class PlayerManagerPlugin extends JavaPlugin {
                                 .append(Component.text(panelUrl(), NamedTextColor.AQUA)));
                         sender.sendMessage(Component.text("Use /playermanager code from the console to show the setup code.",
                                 NamedTextColor.GRAY));
+                        sender.sendMessage(Component.text("Use /playermanager update to check for a new version.",
+                                NamedTextColor.GRAY));
                         return 1;
                     })
                     .then(Commands.literal("code").executes(context -> {
@@ -243,6 +260,13 @@ public final class PlayerManagerPlugin extends JavaPlugin {
                         }
                         sender.sendMessage(Component.text("Panel setup code: ", NamedTextColor.GRAY)
                                 .append(Component.text(code, NamedTextColor.GREEN)));
+                        return 1;
+                    }))
+                    .then(Commands.literal("update").executes(context -> {
+                        CommandSender sender = context.getSource().getSender();
+                        sender.sendMessage(Component.text("Checking for updates…", NamedTextColor.GRAY));
+                        updateService.check(message ->
+                                sender.sendMessage(Component.text(message, NamedTextColor.GRAY)));
                         return 1;
                     }))
                     .build();
@@ -283,17 +307,32 @@ public final class PlayerManagerPlugin extends JavaPlugin {
     }
 
     private void printStartupBanner() {
-        String line = "------------------------------------------------------------";
-        getLogger().info(line);
-        getLogger().info(" PlayerManager-Free " + getPluginMeta().getVersion() + " by aloramia");
-        getLogger().info(" Panel: " + panelUrl());
-        String code = setupService.prepareCode();
-        if (code != null) {
-            getLogger().info(" First-run setup code: " + code);
-            getLogger().info(" Open the panel and enter this code to create the owner account.");
-            getLogger().info(" Run /playermanager code in the console to show it again.");
+        String setupCode = setupService.prepareCode();
+        List<String> lines = new java.util.ArrayList<>(ConsoleBranding.banner(
+                getPluginMeta().getVersion(),
+                panelUrl(),
+                getServer().getMinecraftVersion(),
+                setupCode));
+        if (setupCode != null) {
+            lines.add(ConsoleBranding.notice("Open the panel and enter this code to create the owner account."));
+            lines.add(ConsoleBranding.notice("Run /playermanager code in the console to show it again."));
+            lines.add("");
         }
-        getLogger().info(line);
+        if (pluginConfig.terminalAnimation()) {
+            getServer().getScheduler().runTaskAsynchronously(this, () -> {
+                for (String line : lines) {
+                    getLogger().info(line);
+                    try {
+                        Thread.sleep(70L);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        return;
+                    }
+                }
+            });
+            return;
+        }
+        lines.forEach(getLogger()::info);
     }
 
     private String panelUrl() {
