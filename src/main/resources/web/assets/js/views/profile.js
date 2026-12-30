@@ -6,6 +6,7 @@ import { openDialog, openModerationDialog } from '../modal.js';
 import { actionsPanelHtml } from './actions-ui.js';
 import { createInventoryController, INVENTORY_PERMISSIONS } from './inventory.js';
 import { openActionDialog, openCancelPendingDialog } from './player-actions.js';
+import { statsErrorPanel, statsPanelHtml, statsSkeletonPanel } from './stats-ui.js';
 import {
   can,
   canRevokePunishment,
@@ -157,6 +158,8 @@ function profileHtml(player, lastIp) {
 
     <div id="inventory-slot"></div>
 
+    <div id="stats-slot"></div>
+
     <div id="player-actions-slot"></div>
 
     <div id="actions-slot"></div>
@@ -276,6 +279,9 @@ export function mountProfile(root, ctx) {
   let notFound = false;
   let moderationKey = '';
   let inventoryController = null;
+  let statsData = null;
+  let statsState = 'loading';
+  let statsError = null;
 
   root.innerHTML = `
     <div class="profile-topbar">
@@ -371,6 +377,22 @@ export function mountProfile(root, ctx) {
       return noteEmpty();
     }
     return notes.map((note) => noteRow(note, { canDelete: can(account, MODERATION_PERMISSIONS.notes) })).join('');
+  };
+
+  const renderStats = () => {
+    const slot = root.querySelector('#stats-slot');
+    if (!slot) {
+      return;
+    }
+    if (statsState === 'ready' && statsData) {
+      slot.innerHTML = statsPanelHtml({ stats: statsData, account });
+    } else if (statsState === 'forbidden') {
+      slot.innerHTML = statsErrorPanel('Your account needs the playermanager.stats.view permission to view player statistics.');
+    } else if (statsState === 'error') {
+      slot.innerHTML = statsErrorPanel(statsError || 'Could not load statistics for this player right now.');
+    } else {
+      slot.innerHTML = statsSkeletonPanel();
+    }
   };
 
   const renderPlayerActions = () => {
@@ -486,6 +508,7 @@ export function mountProfile(root, ctx) {
         }
       }
       inventoryController?.update(player);
+      renderStats();
       renderPlayerActions();
       renderModeration();
     }
@@ -525,12 +548,16 @@ export function mountProfile(root, ctx) {
       renderBody();
     }
     try {
-      const [data, punishmentData, noteData, ipData, actionData] = await Promise.all([
+      const statsRequest = api.playerStats(uuid)
+        .then((data) => ({ data, error: null }))
+        .catch((error) => ({ data: null, error }));
+      const [data, punishmentData, noteData, ipData, actionData, statsResult] = await Promise.all([
         api.player(uuid),
         api.punishments(uuid).catch(() => []),
         api.notes(uuid).catch(() => []),
         api.playerIp(uuid).catch(() => ({ ip: null })),
         api.playerActions(uuid).catch(() => null),
+        statsRequest,
       ]);
       if (request !== requestId || disposed) {
         return;
@@ -540,6 +567,18 @@ export function mountProfile(root, ctx) {
       notes = noteData;
       lastIp = ipData?.ip || null;
       actionsContext = actionData;
+      if (statsResult.data) {
+        statsData = statsResult.data;
+        statsState = 'ready';
+        statsError = null;
+      } else if (statsResult.error?.status === 403) {
+        statsData = null;
+        statsState = 'forbidden';
+        statsError = null;
+      } else if (!statsData) {
+        statsState = 'error';
+        statsError = 'Could not load statistics for this player right now.';
+      }
       loading = false;
       error = null;
       notFound = false;

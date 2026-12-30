@@ -161,6 +161,8 @@ const ACTION_LABELS = {
   'action.inventory.trim': 'Edited an armor trim',
   'action.inventory.replace': 'Replaced inventory items',
   'action.wipe': 'Wiped player data',
+  'action.stats.reset': 'Reset player statistics',
+  'action.advancements.reset': 'Reset player advancements',
   'action.pending.cancel': 'Cancelled a queued action',
 };
 

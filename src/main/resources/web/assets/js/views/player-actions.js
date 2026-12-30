@@ -630,6 +630,32 @@ export function openActionDialog(actionId, { player, actionsContext, onDone }) {
         call: () => api.actionClearInventory(player.uuid),
       });
       break;
+    case 'reset-stats':
+      confirmAction({
+        title: `Reset statistics`,
+        subtitle: `${player.name} · ${onlineHint(player)}`,
+        message: 'Resets kills, deaths, distance, mined blocks, used and picked up items and every other Paper statistic back to zero. Advancements and the inventory are not touched. A backup is created first.',
+        confirmLabel: 'Reset statistics',
+        danger: true,
+        player,
+        onDone,
+        successMessage: `Statistics reset for ${player.name}.`,
+        call: () => api.actionResetStats(player.uuid),
+      });
+      break;
+    case 'reset-advancements':
+      confirmAction({
+        title: `Reset advancements`,
+        subtitle: `${player.name} · ${onlineHint(player)}`,
+        message: 'Revokes every completed advancement for this player. Statistics and the inventory are not touched. A backup is created first.',
+        confirmLabel: 'Reset advancements',
+        danger: true,
+        player,
+        onDone,
+        successMessage: `Advancements reset for ${player.name}.`,
+        call: () => api.actionResetAdvancements(player.uuid),
+      });
+      break;
     case 'wipe':
       openWipeDialog(player, onDone);
       break;

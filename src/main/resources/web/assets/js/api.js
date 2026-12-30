@@ -87,6 +87,17 @@ export const api = {
     return request(`/api/players?${params.toString()}`);
   },
   player: (uuid) => request(`/api/players/${encodeURIComponent(uuid)}`),
+  playerStats: (uuid) => request(`/api/players/${encodeURIComponent(uuid)}/stats`),
+  leaderboards: ({ metric = 'kills', limit = 25 } = {}) => {
+    const params = new URLSearchParams();
+    if (metric) {
+      params.set('metric', metric);
+    }
+    if (limit) {
+      params.set('limit', String(limit));
+    }
+    return request(`/api/stats/leaderboards?${params.toString()}`);
+  },
 
   kick: (uuid, reason) => request(`/api/players/${encodeURIComponent(uuid)}/kick`, { method: 'POST', body: { reason } }),
   warn: (uuid, reason) => request(`/api/players/${encodeURIComponent(uuid)}/warn`, { method: 'POST', body: { reason } }),
@@ -125,6 +136,8 @@ export const api = {
   actionVitals: (uuid, body) => request(`/api/players/${encodeURIComponent(uuid)}/actions/vitals`, { method: 'POST', body }),
   actionClearInventory: (uuid) => request(`/api/players/${encodeURIComponent(uuid)}/actions/inventory/clear`, { method: 'POST' }),
   actionWipe: (uuid, confirmName) => request(`/api/players/${encodeURIComponent(uuid)}/actions/wipe`, { method: 'POST', body: { confirmName } }),
+  actionResetStats: (uuid) => request(`/api/players/${encodeURIComponent(uuid)}/actions/stats/reset`, { method: 'POST' }),
+  actionResetAdvancements: (uuid) => request(`/api/players/${encodeURIComponent(uuid)}/actions/advancements/reset`, { method: 'POST' }),
   cancelPendingAction: (id) => request(`/api/actions/pending/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   revokePunishment: (id) => request(`/api/punishments/${encodeURIComponent(id)}/revoke`, { method: 'POST' }),
   activePunishments: () => request('/api/moderation/active'),

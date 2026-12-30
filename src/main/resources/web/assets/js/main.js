@@ -6,6 +6,7 @@ import { mountModeration } from './views/moderation.js';
 import { mountOverview } from './views/overview.js';
 import { mountPlayers } from './views/players.js';
 import { mountProfile } from './views/profile.js';
+import { mountStats } from './views/stats.js';
 
 const appRoot = document.getElementById('app');
 
@@ -13,10 +14,10 @@ const NAV_ITEMS = [
   { path: '/overview', label: 'Overview', icon: 'overview' },
   { path: '/players', label: 'Players', icon: 'users' },
   { path: '/moderation', label: 'Moderation', icon: 'shield' },
+  { path: '/stats', label: 'Stats', icon: 'chart' },
 ];
 
 const SOON_ITEMS = [
-  { label: 'Stats', icon: 'chart' },
   { label: 'Extras', icon: 'sliders' },
 ];
 
@@ -25,6 +26,7 @@ const ROUTES = [
   { pattern: /^\/players\/?$/, crumb: 'Players', title: 'Players', nav: '/players', mount: mountPlayers },
   { pattern: /^\/players\/([^/]+)\/?$/, crumb: 'Player profile', title: 'Player profile', nav: '/players', keys: ['uuid'], mount: mountProfile },
   { pattern: /^\/moderation\/?$/, crumb: 'Moderation', title: 'Moderation', nav: '/moderation', mount: mountModeration },
+  { pattern: /^\/stats\/?$/, crumb: 'Stats', title: 'Stats', nav: '/stats', mount: mountStats },
 ];
 
 const state = {
@@ -467,7 +469,7 @@ function handleAuthenticated(data, wasSetup) {
   setCsrfToken(data.csrfToken);
 
   const current = window.location.pathname + window.location.search;
-  const target = /^\/(overview|players|moderation)(\/|$)/.test(window.location.pathname) ? current : '/overview';
+  const target = /^\/(overview|players|moderation|stats)(\/|$)/.test(window.location.pathname) ? current : '/overview';
   window.history.replaceState(null, '', target);
 
   mountShell();

@@ -16,6 +16,8 @@ export const ACTION_PERMISSIONS = {
   inventory: 'playermanager.actions.inventory',
   inventoryEdit: 'playermanager.inventory.edit',
   wipe: 'playermanager.actions.wipe',
+  statsReset: 'playermanager.actions.stats.reset',
+  advancementsReset: 'playermanager.actions.advancements.reset',
 };
 
 export const PERMISSION_FOR_ACTION = {
@@ -37,6 +39,8 @@ export const PERMISSION_FOR_ACTION = {
   'inventory.trim': 'inventoryEdit',
   'inventory.replace': 'inventoryEdit',
   wipe: 'wipe',
+  'stats.reset': 'statsReset',
+  'advancements.reset': 'advancementsReset',
 };
 
 const ACTION_GROUPS = [
@@ -69,6 +73,8 @@ const ACTION_GROUPS = [
     title: 'Danger zone',
     items: [
       { id: 'kill', label: 'Kill', icon: 'skull', permission: 'kill', danger: true, onlineOnly: true },
+      { id: 'reset-stats', label: 'Reset stats', icon: 'rotate', permission: 'statsReset', danger: true },
+      { id: 'reset-advancements', label: 'Reset advancements', icon: 'undo', permission: 'advancementsReset', danger: true },
       { id: 'wipe', label: 'Wipe data', icon: 'trash', permission: 'wipe', danger: true },
     ],
   },
