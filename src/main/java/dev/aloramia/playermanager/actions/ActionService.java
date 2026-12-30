@@ -251,7 +251,8 @@ public final class ActionService {
         return submit(actor, target, "inventory.replace", payload, false);
     }
 
-    public ContextResult context(String rawTargetUuid) {
+    public ContextResult context(SessionContext actor, String rawTargetUuid) {
+        requirePermission(actor, Permissions.VIEW);
         PlayerDirectory.PlayerSummary target = requireTarget(rawTargetUuid);
         List<PendingView> pendingViews = pending.listPending(target.uuid()).stream()
                 .map(row -> new PendingView(

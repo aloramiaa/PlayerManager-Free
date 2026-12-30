@@ -2,6 +2,7 @@ package dev.aloramia.playermanager.web;
 
 import dev.aloramia.playermanager.moderation.AuditService;
 import dev.aloramia.playermanager.moderation.ModerationService;
+import dev.aloramia.playermanager.moderation.Permissions;
 import dev.aloramia.playermanager.moderation.PlayerIpRepository;
 import dev.aloramia.playermanager.moderation.Punishment;
 import dev.aloramia.playermanager.moderation.PunishmentService;
@@ -159,6 +160,7 @@ public final class ModerationRoutes {
     // ------------------------------------------------------------------ reads
 
     private Response punishmentHistory(RequestContext context) {
+        requireView(context);
         requireKnownPlayer(context);
         List<Map<String, Object>> history = punishments.listByTarget(context.pathParam("uuid")).stream()
                 .map(ModerationRoutes::punishmentBody)
@@ -167,6 +169,7 @@ public final class ModerationRoutes {
     }
 
     private Response activePunishments(RequestContext context) {
+        requireView(context);
         List<Map<String, Object>> active = punishments.listActive(System.currentTimeMillis()).stream()
                 .map(ModerationRoutes::punishmentBody)
                 .toList();
@@ -174,11 +177,13 @@ public final class ModerationRoutes {
     }
 
     private Response noteList(RequestContext context) {
+        requireView(context);
         requireKnownPlayer(context);
         return Response.json(200, notes.listByTarget(context.pathParam("uuid")));
     }
 
     private Response playerIp(RequestContext context) {
+        requireView(context);
         requireKnownPlayer(context);
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("ip", ips.findIp(context.pathParam("uuid")).orElse(null));
@@ -186,6 +191,7 @@ public final class ModerationRoutes {
     }
 
     private Response auditLog(RequestContext context) {
+        requireView(context);
         String target = context.query("target", "");
         String action = context.query("action", "");
         int page = context.queryInt("page", 1, 1, 100_000);
@@ -214,6 +220,17 @@ public final class ModerationRoutes {
     }
 
     // -------------------------------------------------------------- internals
+
+    /**
+     * Sensitive reads (IPs, punishment history, staff notes, the audit trail)
+     * require the moderation view permission. A valid session alone is never
+     * enough: roles exist precisely to restrict these.
+     */
+    private static void requireView(RequestContext context) {
+        if (!Permissions.can(context.requireSession().account(), Permissions.VIEW)) {
+            throw ApiException.forbidden("permission_denied", "Your account cannot access moderation data.");
+        }
+    }
 
     private void requireKnownPlayer(RequestContext context) {
         String uuid = context.pathParam("uuid");

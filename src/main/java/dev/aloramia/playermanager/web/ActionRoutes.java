@@ -66,7 +66,7 @@ public final class ActionRoutes {
     }
 
     private Response context(RequestContext context) {
-        ContextResult result = actions.context(context.pathParam("uuid"));
+        ContextResult result = actions.context(context.requireSession(), context.pathParam("uuid"));
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("online", result.online());
         List<Map<String, Object>> pending = new ArrayList<>();
