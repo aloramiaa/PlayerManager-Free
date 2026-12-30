@@ -6,13 +6,13 @@
 
 [![Paper](https://img.shields.io/badge/Paper-26.3-4b9cdb?style=flat-square)](https://papermc.io/)
 [![Java](https://img.shields.io/badge/Java-25-f89820?style=flat-square)](https://adoptium.net/)
-[![Version](https://img.shields.io/badge/version-0.4.0-7c7cf6?style=flat-square)](https://github.com/aloramiaa/PlayerManager-Free/releases)
+[![Version](https://img.shields.io/badge/version-0.5.0-7c7cf6?style=flat-square)](https://github.com/aloramiaa/PlayerManager-Free/releases)
 
 </div>
 
 PlayerManager-Free runs inside your Paper server and serves a private web panel from the plugin jar itself. No Node build step, no external CDN, no telemetry, and no `.dat` file editing — staff tools go through the Paper API so the server stays aware of every change.
 
-The first four releases cover the essentials: a secure panel with player profiles, a full moderation workflow, player actions that work immediately for online players or queue cleanly for the next join, and an inventory editor with 3D skin preview.
+The first five releases cover the essentials: a secure panel with player profiles, a full moderation workflow, player actions that work immediately for online players or queue cleanly for the next join, an inventory editor with 3D skin preview, and player statistics with leaderboards.
 
 ---
 
@@ -25,6 +25,7 @@ The first four releases cover the essentials: a secure panel with player profile
 - [Configuration](#configuration)
 - [Player actions and backups](#player-actions-and-backups)
 - [Inventory](#inventory)
+- [Stats and leaderboards](#stats-and-leaderboards)
 - [Data and storage](#data-and-storage)
 - [HTTP API at a glance](#http-api-at-a-glance)
 - [Building from source](#building-from-source)
@@ -75,6 +76,16 @@ The first four releases cover the essentials: a secure panel with player profile
 - Last-seen inventory snapshots are captured on join, quit, after mutations and on plugin disable; offline views render the snapshot with a queued-change overlay. Snapshot data comes from the Paper API, never from `.dat` files
 - 3D player model with the player's skin, slim/classic arm model support, idle rotation and pause/resume/reset controls; `skinview3d` and Three.js are bundled locally with their MIT license notices
 
+### Stats and leaderboards
+
+- Profile statistics: player kills, deaths, K/D ratio, mobs killed, distance travelled, blocks mined, items used and items picked up
+- Current position (world, coordinates and facing) and world spawn location for the player's current world
+- Completed advancements with title, description, frame type, icon and first-seen time; total and percentage completion
+- Online profiles read live values from the Paper API on the main thread; offline profiles use the cached snapshot with a clear source badge
+- Cached snapshots are refreshed on join, quit, after resets and wipe, and on the periodic heartbeat
+- Reset statistics or reset advancements from the profile panel, with confirmation, audit entry and backup; offline resets queue and replay on the next join
+- Leaderboards page with nine metrics, zero-value filtering, K/D tie-breaking, live values overlaid for online players and links back to profiles
+
 ## Requirements
 
 | Requirement | Version |
@@ -91,13 +102,13 @@ The first four releases cover the essentials: a secure panel with player profile
 3. Start the server once. The console prints the panel URL and a first-run setup code:
 
    ```text
-   [PlayerManager-Free]  PlayerManager-Free 0.4.0 by aloramia
+   [PlayerManager-Free]  PlayerManager-Free 0.5.0 by aloramia
    [PlayerManager-Free]  Panel: http://localhost:8080
    [PlayerManager-Free]  First-run setup code: XXXXX-XXXXX
    ```
 
 4. Open the panel, enter the setup code, and create the owner account. The code stops working once an owner exists.
-5. The plugin creates `plugins/PlayerManager-Free/config.yml`, `data.db`, a `skins/` cache directory and a `backups/` directory for wipe snapshots. Adjust `config.yml` and restart if needed.
+5. The plugin creates `plugins/PlayerManager-Free/config.yml`, `data.db`, a `skins/` cache directory and a `backups/` directory for player snapshot backups. Adjust `config.yml` and restart if needed.
 
 If you miss the setup code, run `/playermanager code` from the server console to show it again.
 
@@ -143,6 +154,8 @@ Every endpoint checks its permission on the server regardless of what the panel 
 | `playermanager.actions.vitals` | Editing health, hunger and XP level |
 | `playermanager.actions.inventory` | Clearing a player's inventory |
 | `playermanager.actions.wipe` | Wiping player data |
+| `playermanager.actions.stats.reset` | Resetting all Paper statistics for a player |
+| `playermanager.actions.advancements.reset` | Revoking all completed advancements for a player |
 
 ### Inventory permissions
 
@@ -150,6 +163,12 @@ Every endpoint checks its permission on the server regardless of what the panel 
 | --- | --- |
 | `playermanager.inventory.view` | Viewing inventory tabs, snapshots, hover details and the 3D skin model |
 | `playermanager.inventory.edit` | Setting and clearing slots, clearing tabs, editing enchantments and trims, and replacing items |
+
+### Stats permissions
+
+| Permission | Allows |
+| --- | --- |
+| `playermanager.stats.view` | Viewing player statistics, positions, advancement history and leaderboards |
 
 ## Configuration
 
@@ -179,7 +198,7 @@ playtime-checkpoint-seconds: 60
 | `web.public-url` | `""` | Optional external URL shown in the console. |
 | `skins.enabled` | `true` | Fetch and cache player skins. |
 | `skins.cache-hours` | `24` | How long a cached skin is reused before refreshing. |
-| `playtime-checkpoint-seconds` | `60` | How often playtime is written while players are online. |
+| `playtime-checkpoint-seconds` | `60` | How often playtime is checkpointed and online statistics snapshots are refreshed while players are online. |
 
 ### HTTPS and reverse proxy
 
@@ -202,7 +221,7 @@ The plugin does not trust `X-Forwarded-For`; login rate limits apply to the prox
 
 - **Online actions** run on the Paper main thread immediately and return `200`. If the main thread does not answer within 10 seconds the request fails with `503` rather than hanging.
 - **Offline actions** are validated at request time, stored in `pending_actions` and return `202` with a pending ID. They replay in request order one tick after the player joins. Each row ends up `APPLIED` or `FAILED` with the error text so problems are visible later.
-- **Kill** requires the player to be online. Every other action — including teleport, give, effects, vitals, clear inventory and wipe — can be queued for an offline player.
+- **Kill** requires the player to be online. Every other action — including teleport, give, effects, vitals, clear inventory, wipe, reset stats and reset advancements — can be queued for an offline player.
 - **Wipe player data** is an API-level reset, not a `.dat` deletion:
 
   - respawns the player if they are dead and closes open menus
@@ -213,8 +232,10 @@ The plugin does not trust `X-Forwarded-For`; login rate limits apply to the prox
 
   The panel requires typing the player's name before the wipe can be submitted.
 
+- **Reset statistics** zeroes every Paper statistic through `Player.setStatistic` (including kills, deaths, distance, blocks, mobs, items and all other statistics), refreshes the cached snapshot and leaves advancements and the inventory untouched.
+- **Reset advancements** revokes every awarded advancement criterion through the Paper API, clears the cached advancement history and leaves stats and the inventory untouched. Both reset actions use the standard action pipeline, write `action.stats.reset` / `action.advancements.reset` audit entries, create a backup first and queue for offline players (shown as queued notices on the profile until replayed).
 - **Inventory edits** follow the same online/offline split: `200` when applied live, `202` with a pending ID when queued for the next join. The queued action names are `inventory.slot.set`, `inventory.slot.clear`, `inventory.tab.clear`, `inventory.enchant`, `inventory.trim` and `inventory.replace`, alongside `inventory.clear`.
-- **Backups** are written immediately before a wipe changes anything. Queued online wipes create the backup row at request time; offline wipes create a placeholder backup row now and attach the snapshot on join before the wipe runs. Snapshots are gzipped JSON under `plugins/PlayerManager-Free/backups/` containing location, game mode, vitals, inventory and ender chest slots (Base64-encoded `ItemStack` data) and active effects. Cancelling a queued wipe cancels its placeholder backup.
+- **Backups** are written immediately before a wipe, stats reset or advancements reset changes anything. Online actions create the backup row at request time; offline actions create a placeholder backup row now and attach the snapshot on join before the action runs. Snapshots are versioned gzipped JSON under `plugins/PlayerManager-Free/backups/` containing location, game mode, vitals, inventory and ender chest slots (Base64-encoded `ItemStack` data), active effects, statistics and completed advancements. Cancelling a queued backup-bearing action cancels its placeholder backup.
 - **Validation limits:** messages 1–500 characters; teleport X/Z within ±30,000,000 and Y within −2048..2048; give amounts 1–2,304 (overflow drops at the player's feet); effect durations 1–604,800 seconds and amplifiers 0–255 (shown as levels 1–256); health 1–20, hunger 0–20, XP level 0–100,000.
 
 ## Data and storage
@@ -226,13 +247,14 @@ Everything lives in `plugins/PlayerManager-Free/`; nothing is written outside th
 | `config.yml` | Plugin configuration |
 | `data.db` | SQLite database in WAL mode, migrated automatically on startup |
 | `skins/` | Cached player skin textures |
-| `backups/` | Gzipped player snapshots taken before wipes |
+| `backups/` | Gzipped player snapshots taken before wipes and reset actions |
 
 - **Players and sessions:** known players, first/last seen, playtime and join history are tracked in SQLite; playtime is checkpointed periodically and on quit/shutdown.
 - **Punishments:** stored in the database and used as the source of truth for temporary expiry. Bans are also written to Paper's profile ban list so vanilla tooling sees them. IP bans match only addresses this plugin actually observed for a player.
 - **Audit log:** every moderation and player action is recorded with actor, target and detail; the log is append-only and browsable from the moderation page.
 - **Queued actions and backups:** `pending_actions` stores queued offline actions and their outcome; `backups` indexes snapshot files and their status (`queued`, `ready`, `failed`, `cancelled`).
 - **Inventory snapshots:** `inventory_snapshots` stores the last Paper-serialized inventory/armor/off-hand/ender-chest contents for each known player, updated on join, quit, inventory mutations and plugin disable. Offline edits are shown as an overlay on top of that snapshot until the player joins and the queue replays.
+- **Statistics snapshots:** `player_stats` stores each player's last captured position, spawn, location and counters, and `player_advancements` stores completed advancement metadata with first-seen timestamps. Both are written from the Paper API on join, quit, resets/wipe and the periodic heartbeat. Leaderboards read cached rows with live values overlaid for online players; offline profiles read only the cache.
 - **Bundled web assets:** the panel is served entirely from the jar. `skinview3d` 3.4.2 (which bundles Three.js 0.188.0) is vendored under `src/main/resources/web/assets/vendor/` with its `LICENSE-skinview3d.txt` and `LICENSE-three.txt` notices; the panel loads it via `<script src="/assets/vendor/skinview3d.bundle.js">` and makes no external requests.
 
 ## HTTP API at a glance
@@ -243,10 +265,11 @@ The panel is backed by a JSON API on the same port. Authentication uses the `pm_
 | --- | --- |
 | Session | `GET /api/session`, `POST /api/setup`, `POST /api/login`, `POST /api/logout` |
 | Server | `GET /api/server/status`, `PUT /api/server/whitelist` |
-| Players | `GET /api/players`, `GET /api/players/{uuid}`, `GET /api/players/{uuid}/head`, `GET /api/players/{uuid}/skin` |
+| Players | `GET /api/players`, `GET /api/players/{uuid}`, `GET /api/players/{uuid}/head`, `GET /api/players/{uuid}/skin`, `GET /api/players/{uuid}/stats` |
 | Moderation | kick, warn, mute, ban, ipban, pardon, operator, whitelist, notes, punishment revoke, `GET /api/moderation/active`, `GET /api/audit` |
-| Player actions | `GET /api/players/{uuid}/actions` plus `message`, `teleport`, `gamemode`, `kill`, `heal`, `feed`, `give`, `effects`, `vitals`, `inventory/clear`, `wipe` and `DELETE /api/actions/pending/{id}` |
+| Player actions | `GET /api/players/{uuid}/actions` plus `message`, `teleport`, `gamemode`, `kill`, `heal`, `feed`, `give`, `effects`, `vitals`, `inventory/clear`, `wipe`, `stats/reset`, `advancements/reset` and `DELETE /api/actions/pending/{id}` |
 | Inventory | `GET /api/players/{uuid}/inventory`; `PUT` / `DELETE /api/players/{uuid}/inventory/{tab}/{slot}`; `POST /api/players/{uuid}/inventory/{tab}/clear`; `POST /api/players/{uuid}/inventory/{tab}/{slot}/enchantments`; `POST /api/players/{uuid}/inventory/{tab}/{slot}/trim`; `POST /api/players/{uuid}/inventory/replace` |
+| Stats | `GET /api/players/{uuid}/stats`, `GET /api/stats/leaderboards?metric=...&limit=...` |
 | Live events | `GET /api/events` (Server-Sent Events) |
 
 Action requests return `{ queued, action, summary, pendingId?, backupId? }` — `202` when queued for an offline player, `200` when applied immediately. Errors use `{ error: { code, message } }` with matching HTTP statuses (`400`, `401`, `403`, `404`, `409`, `429`, `5xx`).
@@ -263,10 +286,10 @@ Requirements: **Java 25**. The Gradle wrapper downloads the rest.
 
 Project layout:
 
-- `src/main/java/dev/aloramia/playermanager/` — plugin services, HTTP server, auth, player directory, skins, moderation, actions and inventory
+- `src/main/java/dev/aloramia/playermanager/` — plugin services, HTTP server, auth, player directory, skins, moderation, actions, inventory and stats
 - `src/main/resources/web/` — plain ES modules, CSS, local font, favicon and vendored `skinview3d`/Three.js bundle
 - `src/main/resources/db/migrations/` — versioned SQLite migrations
-- `src/test/java/` — JUnit 5 tests for hashing, sessions, setup codes, rate limits, migrations, skin logic, moderation, action rules/queue/backups and inventory rules/snapshots
+- `src/test/java/` — JUnit 5 tests for hashing, sessions, setup codes, rate limits, migrations, skin logic, moderation, action rules/queue/backups, inventory rules/snapshots and stats rules/snapshots
 - `icon-exports-x32/` — 1,920 item icons packaged into the jar with a generated index
 - `scripts/test-server.sh` — local Paper 26.3 test server helper
 

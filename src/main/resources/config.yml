@@ -23,5 +23,5 @@ skins:
   enabled: true
   cache-hours: 24
 
-# Seconds between player playtime checkpoints while someone is online.
+# Seconds between playtime checkpoints and statistics snapshot heartbeats while players are online.
 playtime-checkpoint-seconds: 60

@@ -18,7 +18,7 @@ PLUGIN_DIR="$SERVER_DIR/plugins"
 PANEL_PORT="${PANEL_PORT:-18080}"
 GAME_PORT="${GAME_PORT:-25575}"
 MEMORY="${MEMORY:-1536M}"
-USER_AGENT="PlayerManager-Free/0.3.0 (local test server; aloramia)"
+USER_AGENT="PlayerManager-Free/0.5.0 (local test server; aloramia)"
 
 prepare() {
   mkdir -p "$SERVER_DIR" "$PLUGIN_DIR"
