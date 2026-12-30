@@ -4,9 +4,15 @@ import dev.aloramia.playermanager.live.ChatService;
 import dev.aloramia.playermanager.moderation.Permissions;
 import org.bukkit.Bukkit;
 import org.bukkit.command.CommandSender;
+import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.logging.Level;
 
 /**
  * Live chat and console endpoints.
@@ -14,9 +20,11 @@ import java.util.Map;
 public final class LiveRoutes {
 
     private final ChatService chat;
+    private final JavaPlugin plugin;
 
-    public LiveRoutes(ChatService chat) {
+    public LiveRoutes(ChatService chat, JavaPlugin plugin) {
         this.chat = chat;
+        this.plugin = plugin;
     }
 
     public void register(Router router) {
@@ -41,7 +49,7 @@ public final class LiveRoutes {
 
     private Response sendConsoleCommand(RequestContext context) {
         requirePermission(context);
-        if (!context.requireSession().account().permissions().contains("playermanager.console")) {
+        if (!Permissions.can(context.requireSession().account(), Permissions.CONSOLE)) {
             throw ApiException.forbidden("permission_denied", "Your account cannot send console commands.");
         }
 
@@ -56,13 +64,43 @@ public final class LiveRoutes {
             command = command.substring(1);
         }
 
-        CommandSender console = Bukkit.getConsoleSender();
-        boolean success = Bukkit.dispatchCommand(console, command);
+        String normalized = command;
+        boolean success = callOnMainThread("console command", () ->
+                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), normalized));
 
         return Response.json(200, Map.of(
                 "ok", success,
-                "command", command
+                "command", normalized
         ));
+    }
+
+    private <T> T callOnMainThread(String label, java.util.function.Supplier<T> supplier) {
+        if (Bukkit.isPrimaryThread()) {
+            return supplier.get();
+        }
+        CompletableFuture<T> completed = new CompletableFuture<>();
+        try {
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                try {
+                    completed.complete(supplier.get());
+                } catch (Throwable throwable) {
+                    completed.completeExceptionally(throwable);
+                }
+            });
+        } catch (RuntimeException e) {
+            throw new ApiException(503, "server_unavailable", "The server is shutting down. Try again later.");
+        }
+        try {
+            return completed.get(10, TimeUnit.SECONDS);
+        } catch (TimeoutException e) {
+            throw new ApiException(503, "server_busy", "The server did not respond in time. Try again.");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new ApiException(503, "server_busy", "The request was interrupted.");
+        } catch (ExecutionException e) {
+            plugin.getLogger().log(Level.WARNING, "Console command failed (" + label + ")", e.getCause());
+            throw new ApiException(500, "console_failed", "The server could not run that command.");
+        }
     }
 
     private void requirePermission(RequestContext context) {

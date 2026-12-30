@@ -102,11 +102,28 @@ public final class ChatService implements Listener {
     }
 
     public List<ChatMessage> getRecentMessages(int limit) {
-        synchronized (buffer) {
-            int safeLimit = Math.max(1, Math.min(limit, MAX_BUFFER_SIZE));
-            int start = Math.max(0, buffer.size() - safeLimit);
-            return List.copyOf(buffer.subList(start, buffer.size()));
-        }
+        int safeLimit = Math.max(1, Math.min(limit, MAX_BUFFER_SIZE));
+        List<ChatMessage> messages = database.with(connection -> {
+            List<ChatMessage> rows = new ArrayList<>();
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "SELECT id, player_uuid, player_name, message, created_at FROM chat_log ORDER BY id DESC LIMIT ?")) {
+                statement.setInt(1, safeLimit);
+                try (ResultSet result = statement.executeQuery()) {
+                    while (result.next()) {
+                        rows.add(new ChatMessage(
+                                result.getLong("id"),
+                                result.getString("player_uuid"),
+                                result.getString("player_name"),
+                                result.getString("message"),
+                                result.getLong("created_at")
+                        ));
+                    }
+                }
+            }
+            java.util.Collections.reverse(rows);
+            return rows;
+        });
+        return messages;
     }
 
     public List<ChatMessage> getMessagesFromDb(long afterId, int limit) {

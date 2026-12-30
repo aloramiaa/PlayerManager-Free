@@ -15,7 +15,7 @@ export function mountLive(root, ctx) {
   let disposed = false;
   let messages = [];
   let lastId = 0;
-  let consoleOutput = [];
+  let consoleLines = [];
   let loading = true;
   let error = null;
   let eventSource = null;
@@ -63,7 +63,7 @@ export function mountLive(root, ctx) {
 
   const chatBody = root.querySelector('#chat-body');
   const chatStatus = root.querySelector('#chat-status');
-  const consoleOutput = root.querySelector('#console-output');
+  const consoleOutputEl = root.querySelector('#console-output');
   const consoleForm = root.querySelector('#console-form');
   const consoleInput = root.querySelector('#console-input');
 
@@ -95,18 +95,18 @@ export function mountLive(root, ctx) {
   };
 
   const renderConsole = () => {
-    if (!canConsole || !consoleOutput) return;
-    if (consoleOutput.length === 0) {
-      consoleOutput.innerHTML = '<div class="console-empty">No commands sent yet.</div>';
+    if (!canConsole || !consoleOutputEl) return;
+    if (consoleLines.length === 0) {
+      consoleOutputEl.innerHTML = '<div class="console-empty">No commands sent yet.</div>';
       return;
     }
-    consoleOutput.innerHTML = consoleOutput.map((line) => `
+    consoleOutputEl.innerHTML = consoleLines.map((line) => `
       <div class="console-line ${line.error ? 'console-line--error' : ''}">
         <span class="console-line__time">${escapeHtml(line.time)}</span>
         <span class="console-line__text">${escapeHtml(line.text)}</span>
       </div>
     `).join('');
-    consoleOutput.scrollTop = consoleOutput.scrollHeight;
+    consoleOutputEl.scrollTop = consoleOutputEl.scrollHeight;
   };
 
   const setChatStatus = (connected) => {
@@ -191,17 +191,17 @@ export function mountLive(root, ctx) {
     const command = consoleInput.value.trim();
     if (!command) return;
     consoleInput.value = '';
-    consoleOutput.push({ time: new Date().toLocaleTimeString(), text: `> ${command}`, error: false });
+    consoleLines.push({ time: new Date().toLocaleTimeString(), text: `> ${command}`, error: false });
     renderConsole();
     try {
       const result = await api.sendConsoleCommand(command);
       if (result.ok) {
-        consoleOutput.push({ time: new Date().toLocaleTimeString(), text: 'Command executed.', error: false });
+        consoleLines.push({ time: new Date().toLocaleTimeString(), text: 'Command executed.', error: false });
       } else {
-        consoleOutput.push({ time: new Date().toLocaleTimeString(), text: 'Command failed or unknown.', error: true });
+        consoleLines.push({ time: new Date().toLocaleTimeString(), text: 'Command failed or unknown.', error: true });
       }
     } catch (err) {
-      consoleOutput.push({ time: new Date().toLocaleTimeString(), text: err.message, error: true });
+      consoleLines.push({ time: new Date().toLocaleTimeString(), text: err.message, error: true });
     }
     renderConsole();
   };

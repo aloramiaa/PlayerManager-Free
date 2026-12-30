@@ -151,7 +151,7 @@ public final class PlayerManagerPlugin extends JavaPlugin {
         new StatsRoutes(statsService).register(router);
         new StaffRoutes(staffService).register(router);
         new ReportRoutes(reportService).register(router);
-        new LiveRoutes(chatService).register(router);
+        new LiveRoutes(chatService, this).register(router);
 
         webServer = new WebServer(pluginConfig.bindAddress(), pluginConfig.port(), router, getLogger());
         try {
