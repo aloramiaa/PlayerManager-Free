@@ -10,11 +10,14 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
+import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -81,6 +84,12 @@ public final class ModerationListener implements Listener {
         }
     }
 
+    /**
+     * Vanilla private-message commands. Muting chat alone is not enough:
+     * without this a muted player can keep PMing everyone through /msg.
+     */
+    private static final Set<String> PRIVATE_MESSAGE_COMMANDS = Set.of("msg", "tell", "w", "t", "r");
+
     @EventHandler(priority = EventPriority.LOWEST)
     public void onChat(AsyncChatEvent event) {
         if (!punishments.isMuted(event.getPlayer().getUniqueId().toString(), System.currentTimeMillis())) {
@@ -91,6 +100,27 @@ public final class ModerationListener implements Listener {
         Bukkit.getScheduler().runTask(plugin,
                 () -> player.sendMessage(Component.text("You are muted and cannot chat right now.")
                         .color(NamedTextColor.YELLOW)));
+    }
+
+    @EventHandler(priority = EventPriority.LOW)
+    public void onCommandPreprocess(PlayerCommandPreprocessEvent event) {
+        Player player = event.getPlayer();
+        if (!punishments.isMuted(player.getUniqueId().toString(), System.currentTimeMillis())) {
+            return;
+        }
+        String message = event.getMessage();
+        if (message == null || message.isEmpty()) {
+            return;
+        }
+        String normalized = message.startsWith("/") ? message.substring(1) : message;
+        int space = normalized.indexOf(' ');
+        String label = (space < 0 ? normalized : normalized.substring(0, space)).toLowerCase(Locale.ROOT);
+        if (!PRIVATE_MESSAGE_COMMANDS.contains(label)) {
+            return;
+        }
+        event.setCancelled(true);
+        player.sendMessage(Component.text("You are muted and cannot chat right now.")
+                .color(NamedTextColor.YELLOW));
     }
 
     private static Component joinBanMessage(Punishment punishment) {
