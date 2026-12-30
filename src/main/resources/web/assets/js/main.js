@@ -20,8 +20,21 @@ const NAV_ITEMS = [
   { path: '/stats', label: 'Stats', icon: 'chart' },
   { path: '/reports', label: 'Reports', icon: 'flag' },
   { path: '/live', label: 'Live', icon: 'radio' },
-  { path: '/staff', label: 'Staff', icon: 'users' },
+  { path: '/staff', label: 'Staff', icon: 'key' },
 ];
+
+const NAV_GROUPS = [
+  { label: 'Panel', paths: ['/overview', '/players'] },
+  { label: 'Moderation', paths: ['/moderation', '/reports'] },
+  { label: 'Operations', paths: ['/stats', '/live'] },
+  { label: 'Team', paths: ['/staff'] },
+];
+
+const TAB_ITEMS = ['/overview', '/players', '/moderation', '/stats'];
+
+function navItemByPath(path) {
+  return NAV_ITEMS.find((item) => item.path === path);
+}
 
 const ROUTES = [
   { pattern: /^\/overview\/?$/, crumb: 'Overview', title: 'Overview', nav: '/overview', mount: mountOverview },
@@ -69,15 +82,48 @@ function serverLabel() {
   return `${state.status.serverName} ${state.status.minecraftVersion}`;
 }
 
+function statusSummary() {
+  if (!state.status) {
+    return { tone: 'good', text: '' };
+  }
+  const tps = Number(state.status.tps) || 0;
+  const tone = tps >= 18 ? 'good' : tps >= 15 ? 'fair' : 'high';
+  return { tone, text: `${tps.toFixed(1)} TPS · ${state.status.onlinePlayers}/${state.status.maxPlayers}` };
+}
+
+function sidebarNavHtml() {
+  return NAV_GROUPS.map((group) => {
+    const items = group.paths.map(navItemByPath).filter(Boolean);
+    return `<span class="nav__heading">${escapeHtml(group.label)}</span>${items.map((item) => `<a class="nav__item" href="${item.path}" data-link data-nav="${item.path}">
+      ${icon(item.icon, 18)}<span>${item.label}</span>
+    </a>`).join('')}`;
+  }).join('');
+}
+
+function tabbarHtml() {
+  const tabs = TAB_ITEMS.map(navItemByPath).filter(Boolean).map((item) => `<a class="tabbar__item" href="${item.path}" data-link data-nav="${item.path}">
+    <span class="tabbar__icon">${icon(item.icon, 20)}</span>
+    <span class="tabbar__label">${item.label}</span>
+  </a>`).join('');
+  return `<nav class="tabbar" aria-label="Primary">
+    ${tabs}
+    <button type="button" class="tabbar__item" data-action="open-sidebar" aria-controls="sidebar" aria-label="Open full navigation">
+      <span class="tabbar__icon">${icon('grid', 20)}</span>
+      <span class="tabbar__label">More</span>
+    </button>
+  </nav>`;
+}
+
 function shellHtml() {
   const account = state.session.account;
+  const status = statusSummary();
   return `
     <a class="skip-link" href="#view">Skip to content</a>
     <div class="app-shell" id="app-shell">
       <aside class="sidebar" id="sidebar" aria-label="Sidebar">
         <div class="sidebar__top">
           <a class="brand" href="/overview" data-link aria-label="PlayerManager-Free overview">
-            ${brandMark(36)}
+            ${brandMark(34)}
             <span class="brand__text"><strong>Player Manager</strong><span>by aloramia</span></span>
           </a>
           <button type="button" class="icon-btn sidebar__close" data-action="close-sidebar" aria-label="Close navigation">${icon('x', 19)}</button>
@@ -93,10 +139,7 @@ function shellHtml() {
         </div>
 
         <nav class="nav" aria-label="Main navigation">
-          <span class="nav__heading">Panel</span>
-          ${NAV_ITEMS.map((item) => `<a class="nav__item" href="${item.path}" data-link data-nav="${item.path}">
-            ${icon(item.icon, 18)}<span>${item.label}</span>
-          </a>`).join('')}
+          ${sidebarNavHtml()}
         </nav>
 
         <div class="sidebar__footer">
@@ -116,14 +159,24 @@ function shellHtml() {
       <div class="app-main">
         <header class="topbar">
           <button type="button" class="icon-btn topbar__menu" data-action="open-sidebar" aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false">${icon('menu', 20)}</button>
-          <div class="topbar__title" id="topbar-crumb">Overview</div>
+          <nav class="crumbs" aria-label="Breadcrumb">
+            <a class="crumbs__root" href="/overview" data-link>Panel</a>
+            <span class="crumbs__sep" aria-hidden="true">/</span>
+            <span class="crumbs__current" id="topbar-crumb">Overview</span>
+          </nav>
           <div class="topbar__right">
+            <span class="topbar-status" id="topbar-status" data-tone="${status.tone}" ${state.status ? '' : 'hidden'}>
+              <span class="topbar-status__dot" aria-hidden="true"></span>
+              <span id="topbar-status-text">${escapeHtml(status.text)}</span>
+            </span>
             <span class="live-pill" id="live-pill" data-state="connecting"><span class="live-pill__dot" aria-hidden="true"></span><span id="live-pill-text">Connecting</span></span>
-            <span class="topbar__version">v${escapeHtml(state.version || '0.5.0')}</span>
+            <span class="topbar__version">v${escapeHtml(state.version || '1.1.0')}</span>
           </div>
         </header>
         <main class="view" id="view" tabindex="-1"></main>
       </div>
+
+      ${tabbarHtml()}
     </div>
   `;
 }
@@ -204,6 +257,14 @@ function updateShellStatus() {
   const label = document.getElementById('sidebar-server');
   if (label) {
     label.textContent = serverLabel();
+  }
+  const chip = document.getElementById('topbar-status');
+  const chipText = document.getElementById('topbar-status-text');
+  if (chip && chipText) {
+    const summary = statusSummary();
+    chip.dataset.tone = summary.tone;
+    chipText.textContent = summary.text;
+    chip.hidden = !state.status;
   }
 }
 
@@ -427,6 +488,9 @@ function route() {
 
   const view = document.getElementById('view');
   view.innerHTML = '';
+  view.classList.remove('view--enter');
+  void view.offsetWidth;
+  view.classList.add('view--enter');
   state.routeCleanup = definition.mount(view, makeContext(params)) || null;
   view.focus({ preventScroll: true });
   window.scrollTo(0, 0);

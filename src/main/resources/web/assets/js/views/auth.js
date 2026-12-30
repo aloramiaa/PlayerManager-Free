@@ -58,16 +58,16 @@ export function renderAuth(root, mode, { version = '', notice = '', onAuthentica
             <p>See who is online, open detailed player profiles and keep an eye on your Paper server from a clean, private dashboard.</p>
             <ul class="auth-points">
               <li>
-                <span class="auth-point__icon">${icon('activity', 17)}</span>
-                <span><strong>Live server overview</strong><small>Online count, peak players and version at a glance.</small></span>
+                <span class="auth-point__icon">${icon('shield', 17)}</span>
+                <span><strong>Moderation &amp; safety</strong><small>Bans, mutes, staff notes, a full audit trail and the report inbox.</small></span>
               </li>
               <li>
-                <span class="auth-point__icon">${icon('users', 17)}</span>
-                <span><strong>Player directory</strong><small>Filter by status, role or ban, and search by name or UUID.</small></span>
+                <span class="auth-point__icon">${icon('box', 17)}</span>
+                <span><strong>Inventory &amp; statistics</strong><small>Edit inventories and check kills, distance, advancements and leaderboards.</small></span>
               </li>
               <li>
-                <span class="auth-point__icon">${icon('user', 17)}</span>
-                <span><strong>Profile at a glance</strong><small>Head, ping, playtime and first or last seen in one view.</small></span>
+                <span class="auth-point__icon">${icon('radio', 17)}</span>
+                <span><strong>Live chat &amp; console</strong><small>Watch chat in real time and run console commands without leaving the panel.</small></span>
               </li>
             </ul>
           </div>

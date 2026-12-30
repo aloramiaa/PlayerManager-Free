@@ -11,12 +11,12 @@ export const STATS_PERMISSIONS = {
 
 export const METRIC_META = {
   kills: { icon: 'sword', tone: 'red' },
-  kd: { icon: 'spark', tone: 'violet' },
+  kd: { icon: 'spark', tone: 'ember' },
   mob_kills: { icon: 'skull', tone: 'slate' },
   deaths: { icon: 'heart', tone: 'amber' },
   blocks_mined: { icon: 'layers', tone: 'blue' },
   distance: { icon: 'compass', tone: 'green' },
-  items_used: { icon: 'flask', tone: 'violet' },
+  items_used: { icon: 'flask', tone: 'ember' },
   items_picked_up: { icon: 'inbox', tone: 'blue' },
   advancements: { icon: 'star', tone: 'amber' },
 };

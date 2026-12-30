@@ -38,7 +38,7 @@ function serverCardHtml(status, uptimeSeconds) {
       </div>
     </div>
     <div class="server-card__stats">
-      ${statTile('violet', 'users', 'Players online', formatNumber(status.onlinePlayers), `of ${formatNumber(status.maxPlayers)} slots in use`)}
+      ${statTile('ember', 'users', 'Players online', formatNumber(status.onlinePlayers), `of ${formatNumber(status.maxPlayers)} slots in use`)}
       ${statTile('amber', 'crown', 'Peak players', formatNumber(status.peakPlayers), 'highest count since install')}
       ${statTile('blue', 'server', 'Player slots', formatNumber(status.maxPlayers), 'configured capacity')}
       ${statTile('green', 'clock', 'Uptime', formatUptime(uptimeSeconds), 'since the last server start', 'data-uptime-value')}

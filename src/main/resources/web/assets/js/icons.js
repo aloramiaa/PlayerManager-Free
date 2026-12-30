@@ -59,6 +59,7 @@ const paths = {
   send: '<path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/>',
   key: '<circle cx="8" cy="15" r="4"/><path d="M10.85 12.15L19 4"/><path d="M18 5l2 2M15 8l2 2"/>',
   edit: '<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>',
+  grid: '<circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none"/>',
 };
 
 export function icon(name, size = 18, className = '') {
@@ -70,17 +71,17 @@ export function brandMark(size = 36) {
   return `<svg class="brand-mark" width="${size}" height="${size}" viewBox="0 0 64 64" role="img" aria-hidden="true">
     <defs>
       <linearGradient id="pm-brand-gradient" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stop-color="#8b8bff"/>
-        <stop offset="0.55" stop-color="#6663f2"/>
-        <stop offset="1" stop-color="#4138c9"/>
+        <stop offset="0" stop-color="#ffb08a"/>
+        <stop offset="0.55" stop-color="#ff7a45"/>
+        <stop offset="1" stop-color="#e8501f"/>
       </linearGradient>
     </defs>
     <rect width="64" height="64" rx="18" fill="url(#pm-brand-gradient)"/>
-    <rect x="1" y="1" width="62" height="62" rx="17" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="1.5"/>
+    <rect x="1" y="1" width="62" height="62" rx="17" fill="none" stroke="rgba(255,255,255,0.25)" stroke-width="1.5"/>
     <circle cx="27" cy="24" r="8" fill="#ffffff"/>
     <path d="M12.5 49c0-8.4 6.5-14 14.5-14s14.5 5.6 14.5 14v1.5h-29z" fill="#ffffff"/>
-    <circle cx="45.5" cy="21.5" r="5.5" fill="#ffffff" fill-opacity="0.82"/>
-    <path d="M42 34.2c7 .7 11 4.6 11 11.3v1H42z" fill="#ffffff" fill-opacity="0.82"/>
-    <circle cx="46" cy="45" r="4" fill="#3ddc97" stroke="#4138c9" stroke-width="2"/>
+    <circle cx="45.5" cy="21.5" r="5.5" fill="#ffffff" fill-opacity="0.85"/>
+    <path d="M42 34.2c7 .7 11 4.6 11 11.3v1H42z" fill="#ffffff" fill-opacity="0.85"/>
+    <circle cx="46" cy="45" r="4" fill="#0f2419" stroke="#3ddc97" stroke-width="2.5"/>
   </svg>`;
 }

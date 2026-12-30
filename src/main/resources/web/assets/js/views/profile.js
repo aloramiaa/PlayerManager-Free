@@ -150,7 +150,7 @@ function profileHtml(player, lastIp) {
 
     <div class="stat-grid">
       ${pingCard}
-      ${statCard('violet', 'clock', 'Playtime', escapeHtml(formatPlaytime(player.playtimeSeconds)),
+      ${statCard('ember', 'clock', 'Playtime', escapeHtml(formatPlaytime(player.playtimeSeconds)),
         player.playtimeSeconds > 0 ? 'Tracked while the player is online' : 'No playtime recorded yet')}
       ${firstSeenCard}
       ${lastSeenCard}
