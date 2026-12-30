@@ -98,6 +98,30 @@ export const api = {
     }
     return request(`/api/stats/leaderboards?${params.toString()}`);
   },
+  staffRoles: () => request('/api/staff/roles'),
+  createStaffRole: (name, permissions) => request('/api/staff/roles', { method: 'POST', body: { name, permissions } }),
+  updateStaffRole: (id, name, permissions) => request(`/api/staff/roles/${id}`, { method: 'PUT', body: { name, permissions } }),
+  deleteStaffRole: (id) => request(`/api/staff/roles/${id}`, { method: 'DELETE' }),
+  staff: () => request('/api/staff'),
+  createStaff: (username, password, displayName, role) => request('/api/staff', { method: 'POST', body: { username, password, displayName, role } }),
+  updateStaff: (id, displayName, role, disabled) => request(`/api/staff/${id}`, { method: 'PUT', body: { displayName, role, disabled } }),
+  deleteStaff: (id) => request(`/api/staff/${id}`, { method: 'DELETE' }),
+  resetStaffPassword: (id, password) => request(`/api/staff/${id}/password`, { method: 'POST', body: { password } }),
+  reports: ({ status = 'OPEN', page = 1, pageSize = 25 } = {}) => {
+    const params = new URLSearchParams();
+    params.set('status', status);
+    params.set('page', String(page));
+    params.set('pageSize', String(pageSize));
+    return request(`/api/reports?${params.toString()}`);
+  },
+  resolveReport: (id) => request(`/api/reports/${id}/resolve`, { method: 'POST' }),
+  chatMessages: ({ after = 0, limit = 50 } = {}) => {
+    const params = new URLSearchParams();
+    params.set('after', String(after));
+    params.set('limit', String(limit));
+    return request(`/api/live/chat?${params.toString()}`);
+  },
+  sendConsoleCommand: (command) => request('/api/live/console', { method: 'POST', body: { command } }),
 
   kick: (uuid, reason) => request(`/api/players/${encodeURIComponent(uuid)}/kick`, { method: 'POST', body: { reason } }),
   warn: (uuid, reason) => request(`/api/players/${encodeURIComponent(uuid)}/warn`, { method: 'POST', body: { reason } }),

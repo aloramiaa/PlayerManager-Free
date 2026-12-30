@@ -7,6 +7,9 @@ import { mountOverview } from './views/overview.js';
 import { mountPlayers } from './views/players.js';
 import { mountProfile } from './views/profile.js';
 import { mountStats } from './views/stats.js';
+import { mountStaff } from './views/staff.js';
+import { mountReports } from './views/reports.js';
+import { mountLive } from './views/live.js';
 
 const appRoot = document.getElementById('app');
 
@@ -15,6 +18,9 @@ const NAV_ITEMS = [
   { path: '/players', label: 'Players', icon: 'users' },
   { path: '/moderation', label: 'Moderation', icon: 'shield' },
   { path: '/stats', label: 'Stats', icon: 'chart' },
+  { path: '/reports', label: 'Reports', icon: 'flag' },
+  { path: '/live', label: 'Live', icon: 'radio' },
+  { path: '/staff', label: 'Staff', icon: 'users' },
 ];
 
 const SOON_ITEMS = [
@@ -27,6 +33,9 @@ const ROUTES = [
   { pattern: /^\/players\/([^/]+)\/?$/, crumb: 'Player profile', title: 'Player profile', nav: '/players', keys: ['uuid'], mount: mountProfile },
   { pattern: /^\/moderation\/?$/, crumb: 'Moderation', title: 'Moderation', nav: '/moderation', mount: mountModeration },
   { pattern: /^\/stats\/?$/, crumb: 'Stats', title: 'Stats', nav: '/stats', mount: mountStats },
+  { pattern: /^\/reports\/?$/, crumb: 'Reports', title: 'Reports', nav: '/reports', mount: mountReports },
+  { pattern: /^\/live\/?$/, crumb: 'Live', title: 'Live Chat & Console', nav: '/live', mount: mountLive },
+  { pattern: /^\/staff\/?$/, crumb: 'Staff', title: 'Staff Management', nav: '/staff', mount: mountStaff },
 ];
 
 const state = {
@@ -469,7 +478,7 @@ function handleAuthenticated(data, wasSetup) {
   setCsrfToken(data.csrfToken);
 
   const current = window.location.pathname + window.location.search;
-  const target = /^\/(overview|players|moderation|stats)(\/|$)/.test(window.location.pathname) ? current : '/overview';
+  const target = /^\/(overview|players|moderation|stats|reports|live|staff)(\/|$)/.test(window.location.pathname) ? current : '/overview';
   window.history.replaceState(null, '', target);
 
   mountShell();
