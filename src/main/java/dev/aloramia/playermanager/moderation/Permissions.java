@@ -20,6 +20,7 @@ public final class Permissions {
     public static final String OP = "playermanager.moderation.op";
     public static final String WHITELIST = "playermanager.moderation.whitelist";
     public static final String NOTES = "playermanager.moderation.notes";
+    public static final String STATS_VIEW = "playermanager.stats.view";
 
     public static final String ACTION_MESSAGE = "playermanager.actions.message";
     public static final String ACTION_TELEPORT = "playermanager.actions.teleport";
@@ -32,6 +33,8 @@ public final class Permissions {
     public static final String ACTION_VITALS = "playermanager.actions.vitals";
     public static final String ACTION_INVENTORY = "playermanager.actions.inventory";
     public static final String ACTION_WIPE = "playermanager.actions.wipe";
+    public static final String ACTION_STATS_RESET = "playermanager.actions.stats.reset";
+    public static final String ACTION_ADVANCEMENTS_RESET = "playermanager.actions.advancements.reset";
 
     public static final String INVENTORY_VIEW = "playermanager.inventory.view";
     public static final String INVENTORY_EDIT = "playermanager.inventory.edit";

@@ -9,6 +9,8 @@ import dev.aloramia.playermanager.inventory.ItemCodec;
 import dev.aloramia.playermanager.moderation.AuditService;
 import dev.aloramia.playermanager.moderation.Permissions;
 import dev.aloramia.playermanager.player.PlayerDirectory;
+import dev.aloramia.playermanager.stats.StatsReader;
+import dev.aloramia.playermanager.stats.StatsService;
 import dev.aloramia.playermanager.web.ApiException;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -87,6 +89,7 @@ public final class ActionService {
     private final PendingActionService pending;
     private final PlayerBackupService backups;
     private final InventoryService inventory;
+    private final StatsService stats;
     private final Consumer<UUID> onPlayerChange;
 
     public ActionService(PlayerManagerPlugin plugin,
@@ -95,6 +98,7 @@ public final class ActionService {
                          PendingActionService pending,
                          PlayerBackupService backups,
                          InventoryService inventory,
+                         StatsService stats,
                          Consumer<UUID> onPlayerChange) {
         this.plugin = plugin;
         this.players = players;
@@ -102,6 +106,7 @@ public final class ActionService {
         this.pending = pending;
         this.backups = backups;
         this.inventory = inventory;
+        this.stats = stats;
         this.onPlayerChange = onPlayerChange;
     }
 
@@ -176,6 +181,16 @@ public final class ActionService {
         PlayerDirectory.PlayerSummary target = requireTarget(targetUuid);
         ActionRules.confirmWipe(confirmName, target.name());
         return submit(actor, target, "wipe", ActionRules.empty(), true);
+    }
+
+    public ActionOutcome resetStats(SessionContext actor, String targetUuid) {
+        requirePermission(actor, Permissions.ACTION_STATS_RESET);
+        return submit(actor, requireTarget(targetUuid), "stats.reset", ActionRules.empty(), true);
+    }
+
+    public ActionOutcome resetAdvancements(SessionContext actor, String targetUuid) {
+        requirePermission(actor, Permissions.ACTION_ADVANCEMENTS_RESET);
+        return submit(actor, requireTarget(targetUuid), "advancements.reset", ActionRules.empty(), true);
     }
 
     public Map<String, Object> inventoryContext(SessionContext actor, String rawTargetUuid) {
@@ -337,11 +352,9 @@ public final class ActionService {
             Map<String, Object> payload = new LinkedHashMap<>(item.payload());
             long now = System.currentTimeMillis();
             try {
-                if ("wipe".equals(item.action())) {
-                    Long backupId = longValue(payload.get("_backupId"));
-                    if (backupId != null) {
-                        backups.attachSnapshot(backupId, player);
-                    }
+                Long backupId = longValue(payload.get("_backupId"));
+                if (backupId != null) {
+                    backups.attachSnapshot(backupId, player);
                 }
                 applyToPlayer(player, item.action(), payload, item.actorName());
                 pending.markApplied(item.id(), now);
@@ -433,7 +446,18 @@ public final class ActionService {
             case "inventory.clear", "inventory.slot.set", "inventory.slot.clear", "inventory.tab.clear",
                  "inventory.enchant", "inventory.trim", "inventory.replace" ->
                     inventory.applyToPlayer(player, action, payload);
-            case "wipe" -> wipePlayer(player);
+            case "stats.reset" -> {
+                resetStatistics(player);
+                stats.capture(player);
+            }
+            case "advancements.reset" -> {
+                resetAdvancements(player);
+                stats.capture(player);
+            }
+            case "wipe" -> {
+                wipePlayer(player);
+                stats.capture(player);
+            }
             default -> throw new IllegalStateException("Unknown action: " + action);
         }
     }
@@ -544,46 +568,13 @@ public final class ActionService {
         player.teleport(overworld.getSpawnLocation().clone());
     }
 
-    private static volatile List<Material> blockMaterials;
-    private static volatile List<Material> itemMaterials;
-
-    private static List<Material> blockMaterials() {
-        List<Material> cached = blockMaterials;
-        if (cached == null) {
-            cached = new ArrayList<>();
-            for (Material material : Material.values()) {
-                if (!material.isLegacy() && material.isBlock()) {
-                    cached.add(material);
-                }
-            }
-            blockMaterials = List.copyOf(cached);
-        }
-        return blockMaterials;
-    }
-
-    private static List<Material> itemMaterials() {
-        List<Material> cached = itemMaterials;
-        if (cached == null) {
-            cached = new ArrayList<>();
-            for (Material material : Material.values()) {
-                // Legacy materials trigger the datafixer path in Paper and are
-                // not valid statistic keys; skip them before probing isItem().
-                if (!material.isLegacy() && material.isItem()) {
-                    cached.add(material);
-                }
-            }
-            itemMaterials = List.copyOf(cached);
-        }
-        return itemMaterials;
-    }
-
     private static void resetStatistics(Player player) {
         for (Statistic statistic : Statistic.values()) {
             try {
                 switch (statistic.getType()) {
                     case UNTYPED -> player.setStatistic(statistic, 0);
                     case BLOCK -> {
-                        for (Material material : blockMaterials()) {
+                        for (Material material : StatsReader.blockMaterials()) {
                             try {
                                 player.setStatistic(statistic, material, 0);
                             } catch (IllegalArgumentException ignored) {
@@ -592,7 +583,7 @@ public final class ActionService {
                         }
                     }
                     case ITEM -> {
-                        for (Material material : itemMaterials()) {
+                        for (Material material : StatsReader.itemMaterials()) {
                             try {
                                 player.setStatistic(statistic, material, 0);
                             } catch (IllegalArgumentException ignored) {
@@ -601,7 +592,7 @@ public final class ActionService {
                         }
                     }
                     case ENTITY -> {
-                        for (EntityType entityType : EntityType.values()) {
+                        for (EntityType entityType : StatsReader.entityTypes()) {
                             try {
                                 player.setStatistic(statistic, entityType, 0);
                             } catch (IllegalArgumentException ignored) {
@@ -619,9 +610,20 @@ public final class ActionService {
     private static void resetAdvancements(Player player) {
         Iterator<Advancement> iterator = Bukkit.advancementIterator();
         while (iterator.hasNext()) {
-            AdvancementProgress progress = player.getAdvancementProgress(iterator.next());
-            for (String criteria : List.copyOf(progress.getAwardedCriteria())) {
-                progress.revokeCriteria(criteria);
+            try {
+                Advancement advancement = iterator.next();
+                if (advancement == null) {
+                    continue;
+                }
+                AdvancementProgress progress = player.getAdvancementProgress(advancement);
+                if (progress == null) {
+                    continue;
+                }
+                for (String criteria : List.copyOf(progress.getAwardedCriteria())) {
+                    progress.revokeCriteria(criteria);
+                }
+            } catch (RuntimeException ignored) {
+                // Advancements are best-effort; keep clearing the remaining ones.
             }
         }
     }

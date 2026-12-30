@@ -469,6 +469,13 @@ public final class PlayerDirectory {
         return snapshot.online().size();
     }
 
+    public boolean isOnline(String rawUuid) {
+        if (rawUuid == null) {
+            return false;
+        }
+        return snapshot.online().containsKey(rawUuid.toLowerCase(Locale.ROOT));
+    }
+
     public int peakPlayers() {
         return Math.max(peakPlayers, onlineCount());
     }

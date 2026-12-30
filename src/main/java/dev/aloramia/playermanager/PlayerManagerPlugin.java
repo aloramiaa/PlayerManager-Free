@@ -21,12 +21,16 @@ import dev.aloramia.playermanager.player.PlayerDirectory;
 import dev.aloramia.playermanager.player.PlayerSessionListener;
 import dev.aloramia.playermanager.server.ServerStatusService;
 import dev.aloramia.playermanager.skin.SkinService;
+import dev.aloramia.playermanager.stats.StatsListener;
+import dev.aloramia.playermanager.stats.StatsService;
+import dev.aloramia.playermanager.stats.StatsSnapshotService;
 import dev.aloramia.playermanager.web.ActionRoutes;
 import dev.aloramia.playermanager.web.ApiRoutes;
 import dev.aloramia.playermanager.web.InventoryRoutes;
 import dev.aloramia.playermanager.web.LiveEvents;
 import dev.aloramia.playermanager.web.ModerationRoutes;
 import dev.aloramia.playermanager.web.Router;
+import dev.aloramia.playermanager.web.StatsRoutes;
 import dev.aloramia.playermanager.web.WebServer;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
@@ -60,6 +64,8 @@ public final class PlayerManagerPlugin extends JavaPlugin {
     private PlayerBackupService backupService;
     private InventorySnapshotService inventorySnapshotService;
     private InventoryService inventoryService;
+    private StatsSnapshotService statsSnapshotService;
+    private StatsService statsService;
     private ActionService actionService;
     private LiveEvents liveEvents;
     private ApiRoutes apiRoutes;
@@ -113,8 +119,11 @@ public final class PlayerManagerPlugin extends JavaPlugin {
         backupService = new PlayerBackupService(database, getDataFolder().toPath().resolve("backups"));
         inventorySnapshotService = new InventorySnapshotService(database);
         inventoryService = new InventoryService(this, pendingActionService, inventorySnapshotService, skinService);
+        statsSnapshotService = new StatsSnapshotService(database);
+        statsService = new StatsService(this, statsSnapshotService, pendingActionService, playerDirectory,
+                pluginConfig.playtimeCheckpointSeconds());
         actionService = new ActionService(this, playerDirectory, auditService, pendingActionService,
-                backupService, inventoryService, this::publishRosterChange);
+                backupService, inventoryService, statsService, this::publishRosterChange);
 
         Router router = new Router(authService);
         apiRoutes = new ApiRoutes(authService, setupService, playerDirectory, skinService, statusService, liveEvents, pluginConfig);
@@ -123,6 +132,7 @@ public final class PlayerManagerPlugin extends JavaPlugin {
                 ipRepository, statusService, liveEvents).register(router);
         new ActionRoutes(actionService).register(router);
         new InventoryRoutes(actionService).register(router);
+        new StatsRoutes(statsService).register(router);
 
         webServer = new WebServer(pluginConfig.bindAddress(), pluginConfig.port(), router, getLogger());
         try {
@@ -139,10 +149,12 @@ public final class PlayerManagerPlugin extends JavaPlugin {
 
         playerDirectory.start();
         statusService.start();
+        statsService.start();
         getServer().getPluginManager().registerEvents(new PlayerSessionListener(playerDirectory, this::publishRosterChange), this);
         getServer().getPluginManager().registerEvents(
                 new ModerationListener(this, punishmentService, ipRepository), this);
         getServer().getPluginManager().registerEvents(new ActionListener(this, actionService, inventoryService), this);
+        getServer().getPluginManager().registerEvents(new StatsListener(this, statsService), this);
         registerCommands();
         maintenanceTask = getServer().getScheduler().runTaskTimerAsynchronously(this, apiRoutes::prune, 20L * 60, 20L * 600);
         printStartupBanner();
@@ -154,6 +166,9 @@ public final class PlayerManagerPlugin extends JavaPlugin {
             for (org.bukkit.entity.Player player : getServer().getOnlinePlayers()) {
                 inventoryService.capture(player);
             }
+        }
+        if (statsService != null) {
+            statsService.stop();
         }
         if (maintenanceTask != null) {
             maintenanceTask.cancel();

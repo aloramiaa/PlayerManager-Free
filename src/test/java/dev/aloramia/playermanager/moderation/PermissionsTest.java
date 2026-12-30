@@ -23,6 +23,9 @@ class PermissionsTest {
         assertTrue(Permissions.can(owner(), "playermanager.something.future"));
         assertTrue(Permissions.can(owner(), Permissions.ACTION_WIPE));
         assertTrue(Permissions.can(owner(), Permissions.ACTION_GIVE));
+        assertTrue(Permissions.can(owner(), Permissions.STATS_VIEW));
+        assertTrue(Permissions.can(owner(), Permissions.ACTION_STATS_RESET));
+        assertTrue(Permissions.can(owner(), Permissions.ACTION_ADVANCEMENTS_RESET));
     }
 
     @Test
@@ -31,6 +34,9 @@ class PermissionsTest {
         assertFalse(Permissions.can(staff(), Permissions.VIEW));
         assertFalse(Permissions.can(staff(), Permissions.ACTION_MESSAGE));
         assertFalse(Permissions.can(staff(), Permissions.ACTION_WIPE));
+        assertFalse(Permissions.can(staff(), Permissions.STATS_VIEW));
+        assertFalse(Permissions.can(staff(), Permissions.ACTION_STATS_RESET));
+        assertFalse(Permissions.can(staff(), Permissions.ACTION_ADVANCEMENTS_RESET));
     }
 
     @Test

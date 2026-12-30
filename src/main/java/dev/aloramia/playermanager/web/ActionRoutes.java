@@ -59,6 +59,8 @@ public final class ActionRoutes {
         router.post("/api/players/{uuid}/actions/vitals", true, this::vitals);
         router.post("/api/players/{uuid}/actions/inventory/clear", true, this::clearInventory);
         router.post("/api/players/{uuid}/actions/wipe", true, this::wipe);
+        router.post("/api/players/{uuid}/actions/stats/reset", true, this::resetStats);
+        router.post("/api/players/{uuid}/actions/advancements/reset", true, this::resetAdvancements);
 
         router.delete("/api/actions/pending/{id}", true, this::cancelPending);
     }
@@ -144,6 +146,14 @@ public final class ActionRoutes {
     private Response wipe(RequestContext context) {
         WipeRequest request = context.json(WipeRequest.class);
         return outcome(actions.wipe(context.requireSession(), context.pathParam("uuid"), request.confirmName()));
+    }
+
+    private Response resetStats(RequestContext context) {
+        return outcome(actions.resetStats(context.requireSession(), context.pathParam("uuid")));
+    }
+
+    private Response resetAdvancements(RequestContext context) {
+        return outcome(actions.resetAdvancements(context.requireSession(), context.pathParam("uuid")));
     }
 
     private Response cancelPending(RequestContext context) {

@@ -209,6 +209,8 @@ public final class ActionRules {
             case "inventory.slot.set", "inventory.slot.clear", "inventory.tab.clear",
                  "inventory.enchant", "inventory.trim", "inventory.replace" -> Permissions.INVENTORY_EDIT;
             case "wipe" -> Permissions.ACTION_WIPE;
+            case "stats.reset" -> Permissions.ACTION_STATS_RESET;
+            case "advancements.reset" -> Permissions.ACTION_ADVANCEMENTS_RESET;
             default -> null;
         };
     }
@@ -231,6 +233,8 @@ public final class ActionRules {
             case "vitals" -> describeVitals(data);
             case "inventory.clear" -> "Clear inventory";
             case "wipe" -> "Wipe player data";
+            case "stats.reset" -> "Reset statistics";
+            case "advancements.reset" -> "Reset advancements";
             default -> action.startsWith("inventory.") ? InventoryRules.describe(action, data) : action;
         };
     }

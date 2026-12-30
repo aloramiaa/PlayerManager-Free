@@ -2,6 +2,8 @@ package dev.aloramia.playermanager.actions;
 
 import com.google.gson.GsonBuilder;
 import dev.aloramia.playermanager.db.Database;
+import dev.aloramia.playermanager.stats.StatsReader;
+import dev.aloramia.playermanager.stats.StatsSnapshot;
 import dev.aloramia.playermanager.web.ApiException;
 import org.bukkit.Location;
 import org.bukkit.attribute.Attribute;
@@ -176,7 +178,7 @@ public final class PlayerBackupService {
 
     private static Map<String, Object> capture(Player player) {
         Map<String, Object> snapshot = new LinkedHashMap<>();
-        snapshot.put("version", 1);
+        snapshot.put("version", 2);
         snapshot.put("capturedAt", System.currentTimeMillis());
         snapshot.put("uuid", player.getUniqueId().toString());
         snapshot.put("name", player.getName());
@@ -220,6 +222,41 @@ public final class PlayerBackupService {
             effects.add(entry);
         }
         snapshot.put("effects", effects);
+
+        StatsSnapshot stats = StatsReader.read(player, System.currentTimeMillis());
+        Map<String, Object> statsMap = new LinkedHashMap<>();
+        statsMap.put("world", stats.world());
+        statsMap.put("x", stats.x());
+        statsMap.put("y", stats.y());
+        statsMap.put("z", stats.z());
+        statsMap.put("yaw", stats.yaw());
+        statsMap.put("pitch", stats.pitch());
+        statsMap.put("spawnWorld", stats.spawnWorld());
+        statsMap.put("spawnX", stats.spawnX());
+        statsMap.put("spawnY", stats.spawnY());
+        statsMap.put("spawnZ", stats.spawnZ());
+        statsMap.put("kills", stats.kills());
+        statsMap.put("deaths", stats.deaths());
+        statsMap.put("mobKills", stats.mobKills());
+        statsMap.put("blocksMined", stats.blocksMined());
+        statsMap.put("distanceCm", stats.distanceCm());
+        statsMap.put("itemsUsed", stats.itemsUsed());
+        statsMap.put("itemsPickedUp", stats.itemsPickedUp());
+        statsMap.put("advancementsCompleted", stats.advancementsCompleted());
+        statsMap.put("advancementsTotal", stats.advancementsTotal());
+        snapshot.put("stats", statsMap);
+
+        List<Map<String, Object>> advancements = new ArrayList<>();
+        for (StatsSnapshot.AdvancementEntry entry : stats.advancements()) {
+            Map<String, Object> advancement = new LinkedHashMap<>();
+            advancement.put("key", entry.key());
+            advancement.put("title", entry.title());
+            advancement.put("description", entry.description());
+            advancement.put("icon", entry.icon());
+            advancement.put("frame", entry.frame());
+            advancements.add(advancement);
+        }
+        snapshot.put("advancements", advancements);
         return snapshot;
     }
 

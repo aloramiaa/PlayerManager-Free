@@ -114,12 +114,16 @@ class ActionRulesTest {
         assertEquals(Permissions.ACTION_EFFECTS, ActionRules.permissionFor("effects.add"));
         assertEquals(Permissions.ACTION_EFFECTS, ActionRules.permissionFor("effects.clear"));
         assertEquals(Permissions.ACTION_WIPE, ActionRules.permissionFor("wipe"));
+        assertEquals(Permissions.ACTION_STATS_RESET, ActionRules.permissionFor("stats.reset"));
+        assertEquals(Permissions.ACTION_ADVANCEMENTS_RESET, ActionRules.permissionFor("advancements.reset"));
         assertEquals("action.give", ActionRules.auditAction("give"));
 
         assertFalse(ActionRules.eligibleOffline("kill"));
         assertTrue(ActionRules.eligibleOffline("message"));
         assertTrue(ActionRules.eligibleOffline("wipe"));
         assertTrue(ActionRules.eligibleOffline("teleport"));
+        assertTrue(ActionRules.eligibleOffline("stats.reset"));
+        assertTrue(ActionRules.eligibleOffline("advancements.reset"));
     }
 
     @Test
@@ -136,6 +140,8 @@ class ActionRulesTest {
         assertEquals("Set health 10, hunger 5, XP level 7", ActionRules.describe("vitals",
                 Map.of("health", 10.0, "food", 5.0, "xpLevel", 7.0)));
         assertEquals("Wipe player data", ActionRules.describe("wipe", Map.of()));
+        assertEquals("Reset statistics", ActionRules.describe("stats.reset", Map.of()));
+        assertEquals("Reset advancements", ActionRules.describe("advancements.reset", Map.of()));
     }
 
     private static String resolveItem(String requested) {
