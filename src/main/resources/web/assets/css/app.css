@@ -1102,6 +1102,11 @@ img {
   margin-bottom: 22px;
 }
 
+.page-head__actions .input {
+  width: auto;
+  min-width: 150px;
+}
+
 .page-head h1 {
   margin-top: 6px;
   font-size: 27px;

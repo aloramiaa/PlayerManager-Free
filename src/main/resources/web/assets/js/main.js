@@ -23,10 +23,6 @@ const NAV_ITEMS = [
   { path: '/staff', label: 'Staff', icon: 'users' },
 ];
 
-const SOON_ITEMS = [
-  { label: 'Extras', icon: 'sliders' },
-];
-
 const ROUTES = [
   { pattern: /^\/overview\/?$/, crumb: 'Overview', title: 'Overview', nav: '/overview', mount: mountOverview },
   { pattern: /^\/players\/?$/, crumb: 'Players', title: 'Players', nav: '/players', mount: mountPlayers },
@@ -101,10 +97,6 @@ function shellHtml() {
           ${NAV_ITEMS.map((item) => `<a class="nav__item" href="${item.path}" data-link data-nav="${item.path}">
             ${icon(item.icon, 18)}<span>${item.label}</span>
           </a>`).join('')}
-          <span class="nav__heading">Later stages</span>
-          ${SOON_ITEMS.map((item) => `<span class="nav__item nav__item--soon" aria-disabled="true" title="Coming in a later release">
-            ${icon(item.icon, 18)}<span>${item.label}</span><span class="nav__soon">Soon</span>
-          </span>`).join('')}
         </nav>
 
         <div class="sidebar__footer">

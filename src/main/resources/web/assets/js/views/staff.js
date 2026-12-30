@@ -76,8 +76,8 @@ export function mountStaff(root, ctx) {
           <span class="staff-row__sub">${role.permissions.length} permission${role.permissions.length === 1 ? '' : 's'}</span>
         </div>
         <div class="staff-row__actions">
-          <button type="button" class="btn btn--ghost btn--sm" data-action="edit-role" data-id="${role.id}">${icon('edit', 14)}</button>
-          ${role.name !== 'owner' ? `<button type="button" class="btn btn--danger-soft btn--sm" data-action="delete-role" data-id="${role.id}">${icon('trash', 14)}</button>` : ''}
+          <button type="button" class="btn btn--ghost btn--sm" data-action="edit-role" data-id="${role.id}" aria-label="Edit role ${escapeHtml(role.name)}" title="Edit role">${icon('edit', 14)}</button>
+          ${role.name !== 'owner' ? `<button type="button" class="btn btn--danger-soft btn--sm" data-action="delete-role" data-id="${role.id}" aria-label="Delete role ${escapeHtml(role.name)}" title="Delete role">${icon('trash', 14)}</button>` : ''}
         </div>
       </div>
     `).join('');
@@ -108,9 +108,9 @@ export function mountStaff(root, ctx) {
         </div>
         <div class="staff-row__actions">
           ${acct.disabled ? '<span class="pill pill--neutral">Disabled</span>' : ''}
-          <button type="button" class="btn btn--ghost btn--sm" data-action="edit-staff" data-id="${acct.id}">${icon('edit', 14)}</button>
-          <button type="button" class="btn btn--ghost btn--sm" data-action="reset-password" data-id="${acct.id}">${icon('key', 14)}</button>
-          ${acct.role !== 'owner' ? `<button type="button" class="btn btn--danger-soft btn--sm" data-action="delete-staff" data-id="${acct.id}">${icon('trash', 14)}</button>` : ''}
+          <button type="button" class="btn btn--ghost btn--sm" data-action="edit-staff" data-id="${acct.id}" aria-label="Edit account ${escapeHtml(acct.username)}" title="Edit account">${icon('edit', 14)}</button>
+          <button type="button" class="btn btn--ghost btn--sm" data-action="reset-password" data-id="${acct.id}" aria-label="Reset password for ${escapeHtml(acct.username)}" title="Reset password">${icon('key', 14)}</button>
+          ${acct.role !== 'owner' ? `<button type="button" class="btn btn--danger-soft btn--sm" data-action="delete-staff" data-id="${acct.id}" aria-label="Delete account ${escapeHtml(acct.username)}" title="Delete account">${icon('trash', 14)}</button>` : ''}
         </div>
       </div>
     `).join('');

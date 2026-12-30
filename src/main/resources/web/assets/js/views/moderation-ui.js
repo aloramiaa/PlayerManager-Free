@@ -170,11 +170,28 @@ export function auditActionLabel(action) {
   return ACTION_LABELS[action] || action;
 }
 
+function formatAuditValue(value) {
+  if (Array.isArray(value)) {
+    return value.map((item) => formatAuditValue(item)).join(', ');
+  }
+  if (value && typeof value === 'object') {
+    const entries = Object.entries(value);
+    if (entries.length === 0) return '';
+    return entries.map(([key, nested]) => `${key}: ${formatAuditValue(nested)}`).join(', ');
+  }
+  return String(value);
+}
+
 export function auditDetailLines(detail) {
   if (!detail || typeof detail !== 'object') {
     return [];
   }
   return Object.entries(detail)
-    .filter(([, value]) => value !== null && value !== undefined && value !== '')
-    .map(([key, value]) => `${key}: ${Array.isArray(value) ? value.join(', ') : String(value)}`);
+    .filter(([, value]) => {
+      if (value === null || value === undefined || value === '') return false;
+      if (Array.isArray(value) && value.length === 0) return false;
+      if (value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 0) return false;
+      return true;
+    })
+    .map(([key, value]) => `${key}: ${formatAuditValue(value)}`);
 }
