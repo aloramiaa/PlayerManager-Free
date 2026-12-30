@@ -6,13 +6,13 @@
 
 [![Paper](https://img.shields.io/badge/Paper-26.3-4b9cdb?style=flat-square)](https://papermc.io/)
 [![Java](https://img.shields.io/badge/Java-25-f89820?style=flat-square)](https://adoptium.net/)
-[![Version](https://img.shields.io/badge/version-0.3.0-7c7cf6?style=flat-square)](https://github.com/aloramiaa/PlayerManager-Free/releases)
+[![Version](https://img.shields.io/badge/version-0.4.0-7c7cf6?style=flat-square)](https://github.com/aloramiaa/PlayerManager-Free/releases)
 
 </div>
 
 PlayerManager-Free runs inside your Paper server and serves a private web panel from the plugin jar itself. No Node build step, no external CDN, no telemetry, and no `.dat` file editing — staff tools go through the Paper API so the server stays aware of every change.
 
-The first three releases cover the essentials: a secure panel with player profiles, a full moderation workflow, and player actions that work immediately for online players or queue cleanly for the next join.
+The first four releases cover the essentials: a secure panel with player profiles, a full moderation workflow, player actions that work immediately for online players or queue cleanly for the next join, and an inventory editor with 3D skin preview.
 
 ---
 
@@ -24,6 +24,7 @@ The first three releases cover the essentials: a secure panel with player profil
 - [Permissions](#permissions)
 - [Configuration](#configuration)
 - [Player actions and backups](#player-actions-and-backups)
+- [Inventory](#inventory)
 - [Data and storage](#data-and-storage)
 - [HTTP API at a glance](#http-api-at-a-glance)
 - [Building from source](#building-from-source)
@@ -63,6 +64,17 @@ The first three releases cover the essentials: a secure panel with player profil
 - The profile panel shows a live vitals strip while the player is online and a "Queued for next join" list with cancel buttons while offline
 - Wipe requires typing the player's name and writes a gzipped backup snapshot before changing anything
 
+### Inventory
+
+- Four tabs: main inventory (36 slots), armor (helmet, chestplate, leggings, boots), off-hand and ender chest (27 slots)
+- Item icons and rich hover details: material, custom name, amount, durability, enchantments, stored enchantments, armor trim and shulker box contents
+- Shulker box preview with all 27 nested slots and a contents count
+- Item search and replace backed by the bundled icon index, including stack amounts
+- Enchantment editing and armor trim editing through Paper data components, with server-side validation against the item type, enchantment ranges and available pattern/material pairs
+- Online edits apply immediately on the Paper main thread; offline edits are queued in request order for the player's next join
+- Last-seen inventory snapshots are captured on join, quit, after mutations and on plugin disable; offline views render the snapshot with a queued-change overlay. Snapshot data comes from the Paper API, never from `.dat` files
+- 3D player model with the player's skin, slim/classic arm model support, idle rotation and pause/resume/reset controls; `skinview3d` and Three.js are bundled locally with their MIT license notices
+
 ## Requirements
 
 | Requirement | Version |
@@ -79,7 +91,7 @@ The first three releases cover the essentials: a secure panel with player profil
 3. Start the server once. The console prints the panel URL and a first-run setup code:
 
    ```text
-   [PlayerManager-Free]  PlayerManager-Free 0.3.0 by aloramia
+   [PlayerManager-Free]  PlayerManager-Free 0.4.0 by aloramia
    [PlayerManager-Free]  Panel: http://localhost:8080
    [PlayerManager-Free]  First-run setup code: XXXXX-XXXXX
    ```
@@ -131,6 +143,13 @@ Every endpoint checks its permission on the server regardless of what the panel 
 | `playermanager.actions.vitals` | Editing health, hunger and XP level |
 | `playermanager.actions.inventory` | Clearing a player's inventory |
 | `playermanager.actions.wipe` | Wiping player data |
+
+### Inventory permissions
+
+| Permission | Allows |
+| --- | --- |
+| `playermanager.inventory.view` | Viewing inventory tabs, snapshots, hover details and the 3D skin model |
+| `playermanager.inventory.edit` | Setting and clearing slots, clearing tabs, editing enchantments and trims, and replacing items |
 
 ## Configuration
 
@@ -194,6 +213,7 @@ The plugin does not trust `X-Forwarded-For`; login rate limits apply to the prox
 
   The panel requires typing the player's name before the wipe can be submitted.
 
+- **Inventory edits** follow the same online/offline split: `200` when applied live, `202` with a pending ID when queued for the next join. The queued action names are `inventory.slot.set`, `inventory.slot.clear`, `inventory.tab.clear`, `inventory.enchant`, `inventory.trim` and `inventory.replace`, alongside `inventory.clear`.
 - **Backups** are written immediately before a wipe changes anything. Queued online wipes create the backup row at request time; offline wipes create a placeholder backup row now and attach the snapshot on join before the wipe runs. Snapshots are gzipped JSON under `plugins/PlayerManager-Free/backups/` containing location, game mode, vitals, inventory and ender chest slots (Base64-encoded `ItemStack` data) and active effects. Cancelling a queued wipe cancels its placeholder backup.
 - **Validation limits:** messages 1–500 characters; teleport X/Z within ±30,000,000 and Y within −2048..2048; give amounts 1–2,304 (overflow drops at the player's feet); effect durations 1–604,800 seconds and amplifiers 0–255 (shown as levels 1–256); health 1–20, hunger 0–20, XP level 0–100,000.
 
@@ -212,6 +232,8 @@ Everything lives in `plugins/PlayerManager-Free/`; nothing is written outside th
 - **Punishments:** stored in the database and used as the source of truth for temporary expiry. Bans are also written to Paper's profile ban list so vanilla tooling sees them. IP bans match only addresses this plugin actually observed for a player.
 - **Audit log:** every moderation and player action is recorded with actor, target and detail; the log is append-only and browsable from the moderation page.
 - **Queued actions and backups:** `pending_actions` stores queued offline actions and their outcome; `backups` indexes snapshot files and their status (`queued`, `ready`, `failed`, `cancelled`).
+- **Inventory snapshots:** `inventory_snapshots` stores the last Paper-serialized inventory/armor/off-hand/ender-chest contents for each known player, updated on join, quit, inventory mutations and plugin disable. Offline edits are shown as an overlay on top of that snapshot until the player joins and the queue replays.
+- **Bundled web assets:** the panel is served entirely from the jar. `skinview3d` 3.4.2 (which bundles Three.js 0.188.0) is vendored under `src/main/resources/web/assets/vendor/` with its `LICENSE-skinview3d.txt` and `LICENSE-three.txt` notices; the panel loads it via `<script src="/assets/vendor/skinview3d.bundle.js">` and makes no external requests.
 
 ## HTTP API at a glance
 
@@ -221,9 +243,10 @@ The panel is backed by a JSON API on the same port. Authentication uses the `pm_
 | --- | --- |
 | Session | `GET /api/session`, `POST /api/setup`, `POST /api/login`, `POST /api/logout` |
 | Server | `GET /api/server/status`, `PUT /api/server/whitelist` |
-| Players | `GET /api/players`, `GET /api/players/{uuid}`, `GET /api/players/{uuid}/head` |
+| Players | `GET /api/players`, `GET /api/players/{uuid}`, `GET /api/players/{uuid}/head`, `GET /api/players/{uuid}/skin` |
 | Moderation | kick, warn, mute, ban, ipban, pardon, operator, whitelist, notes, punishment revoke, `GET /api/moderation/active`, `GET /api/audit` |
 | Player actions | `GET /api/players/{uuid}/actions` plus `message`, `teleport`, `gamemode`, `kill`, `heal`, `feed`, `give`, `effects`, `vitals`, `inventory/clear`, `wipe` and `DELETE /api/actions/pending/{id}` |
+| Inventory | `GET /api/players/{uuid}/inventory`; `PUT` / `DELETE /api/players/{uuid}/inventory/{tab}/{slot}`; `POST /api/players/{uuid}/inventory/{tab}/clear`; `POST /api/players/{uuid}/inventory/{tab}/{slot}/enchantments`; `POST /api/players/{uuid}/inventory/{tab}/{slot}/trim`; `POST /api/players/{uuid}/inventory/replace` |
 | Live events | `GET /api/events` (Server-Sent Events) |
 
 Action requests return `{ queued, action, summary, pendingId?, backupId? }` — `202` when queued for an offline player, `200` when applied immediately. Errors use `{ error: { code, message } }` with matching HTTP statuses (`400`, `401`, `403`, `404`, `409`, `429`, `5xx`).
@@ -240,10 +263,10 @@ Requirements: **Java 25**. The Gradle wrapper downloads the rest.
 
 Project layout:
 
-- `src/main/java/dev/aloramia/playermanager/` — plugin services, HTTP server, auth, player directory, skins, moderation and actions
-- `src/main/resources/web/` — plain ES modules, CSS, local font and favicon
+- `src/main/java/dev/aloramia/playermanager/` — plugin services, HTTP server, auth, player directory, skins, moderation, actions and inventory
+- `src/main/resources/web/` — plain ES modules, CSS, local font, favicon and vendored `skinview3d`/Three.js bundle
 - `src/main/resources/db/migrations/` — versioned SQLite migrations
-- `src/test/java/` — JUnit 5 tests for hashing, sessions, setup codes, rate limits, migrations, skin logic, moderation and action rules/queue/backups
+- `src/test/java/` — JUnit 5 tests for hashing, sessions, setup codes, rate limits, migrations, skin logic, moderation, action rules/queue/backups and inventory rules/snapshots
 - `icon-exports-x32/` — 1,920 item icons packaged into the jar with a generated index
 - `scripts/test-server.sh` — local Paper 26.3 test server helper
 
@@ -262,7 +285,7 @@ By default the panel listens on `http://127.0.0.1:18080` and the game on port `2
 
 - There is no default panel account; the first owner can only be created with the one-time console setup code.
 - Sessions use a random token in an `HttpOnly`, `SameSite=Strict` cookie; only the token hash is stored in the database.
-- State-changing requests require the `X-CSRF-Token` header, and the panel is served with a strict Content Security Policy and no inline scripts.
+- State-changing requests require the `X-CSRF-Token` header, and the panel is served with a strict Content Security Policy and no inline scripts. The 3D skin viewer runs from the locally bundled `skinview3d` file, with no CDN or third-party requests.
 - Login and setup attempts are rate-limited.
 - Permissions are enforced server-side on every endpoint; hiding a button in the UI is only cosmetic.
 - Keep `web.bind` on `127.0.0.1` and terminate TLS at a reverse proxy for remote access.
