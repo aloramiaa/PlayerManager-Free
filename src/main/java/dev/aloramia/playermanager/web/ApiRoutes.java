@@ -28,6 +28,9 @@ public final class ApiRoutes {
     public record LoginRequest(String username, String password) {
     }
 
+    public record PasswordRequest(String currentPassword, String newPassword) {
+    }
+
     private static final DateTimeFormatter HTTP_DATE = DateTimeFormatter.RFC_1123_DATE_TIME.withZone(ZoneOffset.UTC);
 
     private final AuthService authService;
@@ -58,6 +61,7 @@ public final class ApiRoutes {
         router.post("/api/setup", false, this::setup);
         router.post("/api/login", false, this::login);
         router.post("/api/logout", true, this::logout);
+        router.post("/api/session/password", true, this::changeOwnPassword);
 
         router.get("/api/server/status", true, context -> Response.json(200, statusService.status()));
 
@@ -156,6 +160,26 @@ public final class ApiRoutes {
         authService.deleteSessionHash(session.tokenHash());
         events.closeSession(session.tokenHash());
         return Response.noContent().withCookie(clearCookie());
+    }
+
+    /**
+     * Self-service password change for the signed-in account. Verifies the
+     * current password, updates the hash and closes every other session.
+     * The owner account uses this too — staff management never touches it.
+     */
+    private Response changeOwnPassword(RequestContext context) {
+        SessionContext session = context.requireSession();
+        PasswordRequest request = context.json(PasswordRequest.class);
+        try {
+            authService.changePassword(
+                    session.account().id(),
+                    request.currentPassword(),
+                    request.newPassword(),
+                    session.tokenHash());
+        } catch (IllegalArgumentException e) {
+            throw ApiException.badRequest(e.getMessage());
+        }
+        return Response.noContent();
     }
 
     private Response listPlayers(RequestContext context) {

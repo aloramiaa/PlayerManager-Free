@@ -318,18 +318,7 @@ public final class AuthService {
     }
 
     private static List<String> parsePermissions(String json) {
-        if (json == null || json.isBlank() || json.equals("[]")) {
-            return List.of();
-        }
-        List<String> permissions = new ArrayList<>();
-        String cleaned = json.replace("[", "").replace("]", "").replace("\"", "");
-        for (String part : cleaned.split(",")) {
-            String trimmed = part.trim();
-            if (!trimmed.isEmpty()) {
-                permissions.add(trimmed);
-            }
-        }
-        return List.copyOf(permissions);
+        return StaffService.parsePermissions(json);
     }
 
     private Optional<Account> findByUsername(String username) {

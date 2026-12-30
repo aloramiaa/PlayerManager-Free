@@ -43,7 +43,12 @@ public final class ReportRoutes {
 
     private Response resolveReport(RequestContext context) {
         requirePermission(context);
-        long id = context.pathParam("id") != null ? Long.parseLong(context.pathParam("id")) : 0;
+        long id;
+        try {
+            id = Long.parseLong(context.pathParam("id"));
+        } catch (NumberFormatException e) {
+            throw ApiException.badRequest("The report id must be a number.");
+        }
         String resolvedBy = context.requireSession().account().username();
         reports.resolveReport(id, resolvedBy);
         return Response.json(200, Map.of("ok", true));

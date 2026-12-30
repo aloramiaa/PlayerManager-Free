@@ -1,7 +1,8 @@
 package dev.aloramia.playermanager.auth;
 
+import com.google.gson.JsonParseException;
 import dev.aloramia.playermanager.db.Database;
-import dev.aloramia.playermanager.moderation.Permissions;
+import dev.aloramia.playermanager.web.Json;
 
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -112,13 +113,33 @@ public final class StaffService {
         List<String> safePermissions = validatePermissions(permissions);
         String permissionsJson = permissionsToJson(safePermissions);
 
-        database.with(connection -> {
-            try (PreparedStatement statement = connection.prepareStatement(
+        // Accounts reference roles by name, so a rename has to follow the
+        // accounts too or every assignment would silently lose its permissions.
+        database.transaction(connection -> {
+            String oldName;
+            try (PreparedStatement lookup = connection.prepareStatement("SELECT name FROM staff_roles WHERE id = ?")) {
+                lookup.setLong(1, id);
+                try (ResultSet result = lookup.executeQuery()) {
+                    if (!result.next()) {
+                        throw new IllegalArgumentException("Role not found.");
+                    }
+                    oldName = result.getString("name");
+                }
+            }
+            try (PreparedStatement update = connection.prepareStatement(
                     "UPDATE staff_roles SET name = ?, permissions = ? WHERE id = ?")) {
-                statement.setString(1, roleName);
-                statement.setString(2, permissionsJson);
-                statement.setLong(3, id);
-                return statement.executeUpdate();
+                update.setString(1, roleName);
+                update.setString(2, permissionsJson);
+                update.setLong(3, id);
+                update.executeUpdate();
+            }
+            if (!roleName.equals(oldName)) {
+                try (PreparedStatement accounts = connection.prepareStatement(
+                        "UPDATE accounts SET role = ? WHERE role = ? COLLATE NOCASE")) {
+                    accounts.setString(1, roleName);
+                    accounts.setString(2, oldName);
+                    accounts.executeUpdate();
+                }
             }
         });
 
@@ -129,6 +150,20 @@ public final class StaffService {
         Role role = findRoleById(id).orElseThrow(() -> new IllegalArgumentException("Role not found."));
         if ("owner".equalsIgnoreCase(role.name())) {
             throw new IllegalArgumentException("The owner role cannot be deleted.");
+        }
+        long inUse = database.with(connection -> {
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "SELECT COUNT(*) FROM accounts WHERE role = ? COLLATE NOCASE")) {
+                statement.setString(1, role.name());
+                try (ResultSet result = statement.executeQuery()) {
+                    return result.next() ? result.getLong(1) : 0L;
+                }
+            }
+        });
+        if (inUse > 0) {
+            throw new IllegalArgumentException(
+                    "That role is assigned to " + inUse + " account" + (inUse == 1 ? "" : "s")
+                            + ". Move them to another role first.");
         }
         database.with(connection -> {
             try (PreparedStatement statement = connection.prepareStatement(
@@ -194,6 +229,7 @@ public final class StaffService {
     public void updateStaff(long id, String displayName, String role, boolean disabled) {
         String safeDisplayName = displayName == null || displayName.isBlank() ? null : displayName.trim();
         String safeRole = validateRoleName(role);
+        requireNotOwner(id);
 
         database.with(connection -> {
             try (PreparedStatement statement = connection.prepareStatement(
@@ -223,6 +259,7 @@ public final class StaffService {
 
     public void resetStaffPassword(long id, String newPassword) {
         AuthService.validatePassword(newPassword);
+        requireNotOwner(id);
         String hash = hasher.hash(newPassword);
         database.with(connection -> {
             try (PreparedStatement statement = connection.prepareStatement(
@@ -288,6 +325,19 @@ public final class StaffService {
         });
     }
 
+    /**
+     * The owner account is created by the one-time setup flow and always
+     * keeps the "*" wildcard. Staff management must never modify, disable,
+     * re-role or reset it — that would allow lockout or takeover.
+     */
+    private void requireNotOwner(long accountId) {
+        Account account = findAccountById(accountId)
+                .orElseThrow(() -> new IllegalArgumentException("Account not found."));
+        if (account.isOwner()) {
+            throw new IllegalArgumentException("The owner account cannot be managed through staff settings.");
+        }
+    }
+
     private static String validateRoleName(String rawName) {
         String name = rawName == null ? "" : rawName.trim();
         if (name.isEmpty() || name.length() > 32) {
@@ -295,6 +345,9 @@ public final class StaffService {
         }
         if (!name.matches("[A-Za-z0-9][A-Za-z0-9 _.-]*")) {
             throw new IllegalArgumentException("Role name can only contain letters, numbers, spaces, dots, dashes and underscores.");
+        }
+        if ("owner".equalsIgnoreCase(name)) {
+            throw new IllegalArgumentException("The role name 'owner' is reserved. Create a role with the permissions you need instead.");
         }
         return name;
     }
@@ -312,39 +365,33 @@ public final class StaffService {
             if (!trimmed.startsWith("playermanager.") && !trimmed.equals("*")) {
                 throw new IllegalArgumentException("Permission must start with 'playermanager.' or be '*'.");
             }
+            // Permissions are stored as JSON and matched exactly; commas or
+            // quotes would corrupt the stored list, so reject them here.
+            if (!trimmed.matches("[A-Za-z0-9_*.-]+")) {
+                throw new IllegalArgumentException("Permission '" + trimmed + "' contains invalid characters.");
+            }
             safe.add(trimmed);
         }
         return List.copyOf(safe);
     }
 
     private static String permissionsToJson(List<String> permissions) {
-        if (permissions == null || permissions.isEmpty()) {
-            return "[]";
-        }
-        StringBuilder sb = new StringBuilder("[");
-        for (int i = 0; i < permissions.size(); i++) {
-            if (i > 0) {
-                sb.append(",");
-            }
-            sb.append("\"").append(permissions.get(i).replace("\"", "\\\"")).append("\"");
-        }
-        sb.append("]");
-        return sb.toString();
+        return permissions == null ? "[]" : Json.GSON.toJson(permissions);
     }
 
-    private static List<String> parsePermissions(String json) {
+    static List<String> parsePermissions(String json) {
         if (json == null || json.isBlank() || json.equals("[]")) {
             return List.of();
         }
-        List<String> permissions = new ArrayList<>();
-        String cleaned = json.replace("[", "").replace("]", "").replace("\"", "");
-        for (String part : cleaned.split(",")) {
-            String trimmed = part.trim();
-            if (!trimmed.isEmpty()) {
-                permissions.add(trimmed);
+        try {
+            String[] items = Json.GSON.fromJson(json, String[].class);
+            if (items == null) {
+                return List.of();
             }
+            return List.of(items);
+        } catch (JsonParseException | IllegalStateException e) {
+            return List.of();
         }
-        return List.copyOf(permissions);
     }
 
     private static Long nullableLong(ResultSet result, String column) throws SQLException {
