@@ -3,6 +3,9 @@ package dev.aloramia.playermanager.actions;
 import dev.aloramia.playermanager.PlayerManagerPlugin;
 import dev.aloramia.playermanager.auth.Account;
 import dev.aloramia.playermanager.auth.SessionContext;
+import dev.aloramia.playermanager.inventory.InventoryRules;
+import dev.aloramia.playermanager.inventory.InventoryService;
+import dev.aloramia.playermanager.inventory.ItemCodec;
 import dev.aloramia.playermanager.moderation.AuditService;
 import dev.aloramia.playermanager.moderation.Permissions;
 import dev.aloramia.playermanager.player.PlayerDirectory;
@@ -24,6 +27,10 @@ import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ArmorMeta;
+import org.bukkit.enchantments.Enchantment;
+import org.bukkit.inventory.meta.trim.TrimMaterial;
+import org.bukkit.inventory.meta.trim.TrimPattern;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 
@@ -79,6 +86,7 @@ public final class ActionService {
     private final AuditService audit;
     private final PendingActionService pending;
     private final PlayerBackupService backups;
+    private final InventoryService inventory;
     private final Consumer<UUID> onPlayerChange;
 
     public ActionService(PlayerManagerPlugin plugin,
@@ -86,12 +94,14 @@ public final class ActionService {
                          AuditService audit,
                          PendingActionService pending,
                          PlayerBackupService backups,
+                         InventoryService inventory,
                          Consumer<UUID> onPlayerChange) {
         this.plugin = plugin;
         this.players = players;
         this.audit = audit;
         this.pending = pending;
         this.backups = backups;
+        this.inventory = inventory;
         this.onPlayerChange = onPlayerChange;
     }
 
@@ -166,6 +176,64 @@ public final class ActionService {
         PlayerDirectory.PlayerSummary target = requireTarget(targetUuid);
         ActionRules.confirmWipe(confirmName, target.name());
         return submit(actor, target, "wipe", ActionRules.empty(), true);
+    }
+
+    public Map<String, Object> inventoryContext(SessionContext actor, String rawTargetUuid) {
+        requirePermission(actor, Permissions.INVENTORY_VIEW);
+        return inventory.view(requireTarget(rawTargetUuid));
+    }
+
+    public ActionOutcome setInventorySlot(SessionContext actor, String targetUuid, String tab, int slot,
+                                          String material, Integer amount, Map<String, Integer> enchantments,
+                                          String trimPattern, String trimMaterial) {
+        requirePermission(actor, Permissions.INVENTORY_EDIT);
+        PlayerDirectory.PlayerSummary target = requireTarget(targetUuid);
+        Map<String, Object> payload = callOnMainThread("validate inventory item", () ->
+                InventoryRules.setSlot(tab, slot, material, amount, enchantments, trimPattern, trimMaterial,
+                        inventoryResolvers()));
+        return submit(actor, target, "inventory.slot.set", payload, false);
+    }
+
+    public ActionOutcome clearInventorySlot(SessionContext actor, String targetUuid, String tab, int slot) {
+        requirePermission(actor, Permissions.INVENTORY_EDIT);
+        PlayerDirectory.PlayerSummary target = requireTarget(targetUuid);
+        Map<String, Object> payload = InventoryRules.slotRef(tab, slot);
+        return submit(actor, target, "inventory.slot.clear", payload, false);
+    }
+
+    public ActionOutcome clearInventoryTab(SessionContext actor, String targetUuid, String tab) {
+        requirePermission(actor, Permissions.INVENTORY_EDIT);
+        PlayerDirectory.PlayerSummary target = requireTarget(targetUuid);
+        Map<String, Object> payload = InventoryRules.clearTab(tab);
+        return submit(actor, target, "inventory.tab.clear", payload, false);
+    }
+
+    public ActionOutcome editInventoryEnchantments(SessionContext actor, String targetUuid, String tab, int slot,
+                                                    Map<String, Integer> enchantments) {
+        requirePermission(actor, Permissions.INVENTORY_EDIT);
+        PlayerDirectory.PlayerSummary target = requireTarget(targetUuid);
+        Map<String, Object> payload = callOnMainThread("validate enchantments", () ->
+                InventoryRules.enchant(tab, slot, enchantments, ActionService::resolveEnchantmentKey));
+        return submit(actor, target, "inventory.enchant", payload, false);
+    }
+
+    public ActionOutcome editInventoryTrim(SessionContext actor, String targetUuid, String tab, int slot,
+                                           String pattern, String material) {
+        requirePermission(actor, Permissions.INVENTORY_EDIT);
+        PlayerDirectory.PlayerSummary target = requireTarget(targetUuid);
+        Map<String, Object> payload = callOnMainThread("validate armor trim", () ->
+                InventoryRules.trim(tab, slot, pattern, material,
+                        ActionService::resolveTrimPatternKey, ActionService::resolveTrimMaterialKey));
+        return submit(actor, target, "inventory.trim", payload, false);
+    }
+
+    public ActionOutcome replaceInventoryItems(SessionContext actor, String targetUuid, String from, String to,
+                                               List<String> tabs) {
+        requirePermission(actor, Permissions.INVENTORY_EDIT);
+        PlayerDirectory.PlayerSummary target = requireTarget(targetUuid);
+        Map<String, Object> payload = callOnMainThread("validate item replace", () ->
+                InventoryRules.replace(from, to, tabs, inventoryResolvers()));
+        return submit(actor, target, "inventory.replace", payload, false);
     }
 
     public ContextResult context(String rawTargetUuid) {
@@ -362,7 +430,9 @@ public final class ActionService {
             case "effects.add" -> addPotionEffect(player, payload);
             case "effects.clear" -> player.clearActivePotionEffects();
             case "vitals" -> applyVitals(player, payload);
-            case "inventory.clear" -> player.getInventory().clear();
+            case "inventory.clear", "inventory.slot.set", "inventory.slot.clear", "inventory.tab.clear",
+                 "inventory.enchant", "inventory.trim", "inventory.replace" ->
+                    inventory.applyToPlayer(player, action, payload);
             case "wipe" -> wipePlayer(player);
             default -> throw new IllegalStateException("Unknown action: " + action);
         }
@@ -474,30 +544,59 @@ public final class ActionService {
         player.teleport(overworld.getSpawnLocation().clone());
     }
 
+    private static volatile List<Material> blockMaterials;
+    private static volatile List<Material> itemMaterials;
+
+    private static List<Material> blockMaterials() {
+        List<Material> cached = blockMaterials;
+        if (cached == null) {
+            cached = new ArrayList<>();
+            for (Material material : Material.values()) {
+                if (!material.isLegacy() && material.isBlock()) {
+                    cached.add(material);
+                }
+            }
+            blockMaterials = List.copyOf(cached);
+        }
+        return blockMaterials;
+    }
+
+    private static List<Material> itemMaterials() {
+        List<Material> cached = itemMaterials;
+        if (cached == null) {
+            cached = new ArrayList<>();
+            for (Material material : Material.values()) {
+                // Legacy materials trigger the datafixer path in Paper and are
+                // not valid statistic keys; skip them before probing isItem().
+                if (!material.isLegacy() && material.isItem()) {
+                    cached.add(material);
+                }
+            }
+            itemMaterials = List.copyOf(cached);
+        }
+        return itemMaterials;
+    }
+
     private static void resetStatistics(Player player) {
         for (Statistic statistic : Statistic.values()) {
             try {
                 switch (statistic.getType()) {
                     case UNTYPED -> player.setStatistic(statistic, 0);
                     case BLOCK -> {
-                        for (Material material : Material.values()) {
-                            if (material.isBlock()) {
-                                try {
-                                    player.setStatistic(statistic, material, 0);
-                                } catch (IllegalArgumentException ignored) {
-                                    // Not every block is valid for every block statistic.
-                                }
+                        for (Material material : blockMaterials()) {
+                            try {
+                                player.setStatistic(statistic, material, 0);
+                            } catch (IllegalArgumentException ignored) {
+                                // Not every block is valid for every block statistic.
                             }
                         }
                     }
                     case ITEM -> {
-                        for (Material material : Material.values()) {
-                            if (material.isItem()) {
-                                try {
-                                    player.setStatistic(statistic, material, 0);
-                                } catch (IllegalArgumentException ignored) {
-                                    // Not every item is valid for every item statistic.
-                                }
+                        for (Material material : itemMaterials()) {
+                            try {
+                                player.setStatistic(statistic, material, 0);
+                            } catch (IllegalArgumentException ignored) {
+                                // Not every item is valid for every item statistic.
                             }
                         }
                     }
@@ -536,6 +635,38 @@ public final class ActionService {
         NamespacedKey key = NamespacedKey.fromString(requested);
         PotionEffectType type = key == null ? null : Registry.EFFECT.get(key);
         return type == null ? null : type.getKey().toString();
+    }
+
+    private static InventoryRules.Resolvers inventoryResolvers() {
+        return new InventoryRules.Resolvers(
+                ActionService::resolveItemKey,
+                key -> {
+                    Material material = Material.matchMaterial(key, false);
+                    return material == null ? 1 : material.getMaxStackSize();
+                },
+                ActionService::resolveEnchantmentKey,
+                ActionService::resolveTrimPatternKey,
+                ActionService::resolveTrimMaterialKey,
+                key -> {
+                    Material material = Material.matchMaterial(key, false);
+                    return material != null && material.isItem() && !material.isAir()
+                            && new ItemStack(material).getItemMeta() instanceof ArmorMeta;
+                });
+    }
+
+    private static String resolveEnchantmentKey(String requested) {
+        Enchantment enchantment = ItemCodec.resolveEnchantment(requested);
+        return enchantment == null ? null : enchantment.getKey().toString();
+    }
+
+    private static String resolveTrimPatternKey(String requested) {
+        TrimPattern pattern = ItemCodec.resolveTrimPattern(requested);
+        return pattern == null ? null : Registry.TRIM_PATTERN.getKeyOrThrow(pattern).toString();
+    }
+
+    private static String resolveTrimMaterialKey(String requested) {
+        TrimMaterial material = ItemCodec.resolveTrimMaterial(requested);
+        return material == null ? null : Registry.TRIM_MATERIAL.getKeyOrThrow(material).toString();
     }
 
     private static int totalExperienceForLevel(int level) {

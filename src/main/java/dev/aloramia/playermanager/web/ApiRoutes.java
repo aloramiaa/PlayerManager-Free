@@ -64,6 +64,7 @@ public final class ApiRoutes {
         router.get("/api/players", true, this::listPlayers);
         router.get("/api/players/{uuid}", true, this::playerProfile);
         router.get("/api/players/{uuid}/head", true, this::playerHead);
+        router.get("/api/players/{uuid}/skin", true, this::playerSkin);
 
         router.get("/api/events", true, events::stream);
     }
@@ -209,6 +210,34 @@ public final class ApiRoutes {
             if (!"Cache-Control".equals(header.getKey())) {
                 response = response.withHeader(header.getKey(), header.getValue());
             }
+        }
+        return response;
+    }
+
+    private Response playerSkin(RequestContext context) {
+        String rawUuid = context.pathParam("uuid");
+        if (!PlayerDirectory.isUuid(rawUuid)) {
+            throw ApiException.notFound("Player not found.");
+        }
+        UUID uuid = UUID.fromString(rawUuid.toLowerCase(Locale.ROOT));
+        SkinService.FullSkin skin = skins.getFullSkin(uuid);
+        String etag = "\"" + (skin.cacheable() ? "skin-" + skin.lastModified() : "placeholder") + "-" + uuid + "\"";
+        String cacheControl = "private, max-age=300";
+        Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("Cache-Control", cacheControl);
+        headers.put("ETag", etag);
+        if (skin.cacheable() && skin.lastModified() > 0) {
+            headers.put("Last-Modified", HTTP_DATE.format(Instant.ofEpochMilli(skin.lastModified())));
+        }
+        String ifNoneMatch = context.header("If-None-Match");
+        if (ifNoneMatch != null && etag.equals(ifNoneMatch.trim())) {
+            return Response.notModified(headers);
+        }
+        Response response = Response.bytes(200, "image/png", skin.png(), cacheControl);
+        response = response.withHeader("ETag", etag);
+        if (skin.cacheable() && skin.lastModified() > 0) {
+            response = response.withHeader("Last-Modified",
+                    HTTP_DATE.format(Instant.ofEpochMilli(skin.lastModified())));
         }
         return response;
     }

@@ -9,6 +9,8 @@ import dev.aloramia.playermanager.auth.AuthService;
 import dev.aloramia.playermanager.auth.SetupService;
 import dev.aloramia.playermanager.config.PluginConfig;
 import dev.aloramia.playermanager.db.Database;
+import dev.aloramia.playermanager.inventory.InventoryService;
+import dev.aloramia.playermanager.inventory.InventorySnapshotService;
 import dev.aloramia.playermanager.moderation.AuditService;
 import dev.aloramia.playermanager.moderation.ModerationListener;
 import dev.aloramia.playermanager.moderation.ModerationService;
@@ -21,6 +23,7 @@ import dev.aloramia.playermanager.server.ServerStatusService;
 import dev.aloramia.playermanager.skin.SkinService;
 import dev.aloramia.playermanager.web.ActionRoutes;
 import dev.aloramia.playermanager.web.ApiRoutes;
+import dev.aloramia.playermanager.web.InventoryRoutes;
 import dev.aloramia.playermanager.web.LiveEvents;
 import dev.aloramia.playermanager.web.ModerationRoutes;
 import dev.aloramia.playermanager.web.Router;
@@ -55,6 +58,8 @@ public final class PlayerManagerPlugin extends JavaPlugin {
     private ModerationService moderationService;
     private PendingActionService pendingActionService;
     private PlayerBackupService backupService;
+    private InventorySnapshotService inventorySnapshotService;
+    private InventoryService inventoryService;
     private ActionService actionService;
     private LiveEvents liveEvents;
     private ApiRoutes apiRoutes;
@@ -106,8 +111,10 @@ public final class PlayerManagerPlugin extends JavaPlugin {
         moderationService.start();
         pendingActionService = new PendingActionService(database);
         backupService = new PlayerBackupService(database, getDataFolder().toPath().resolve("backups"));
+        inventorySnapshotService = new InventorySnapshotService(database);
+        inventoryService = new InventoryService(this, pendingActionService, inventorySnapshotService, skinService);
         actionService = new ActionService(this, playerDirectory, auditService, pendingActionService,
-                backupService, this::publishRosterChange);
+                backupService, inventoryService, this::publishRosterChange);
 
         Router router = new Router(authService);
         apiRoutes = new ApiRoutes(authService, setupService, playerDirectory, skinService, statusService, liveEvents, pluginConfig);
@@ -115,6 +122,7 @@ public final class PlayerManagerPlugin extends JavaPlugin {
         new ModerationRoutes(moderationService, punishmentService, auditService, noteService,
                 ipRepository, statusService, liveEvents).register(router);
         new ActionRoutes(actionService).register(router);
+        new InventoryRoutes(actionService).register(router);
 
         webServer = new WebServer(pluginConfig.bindAddress(), pluginConfig.port(), router, getLogger());
         try {
@@ -134,7 +142,7 @@ public final class PlayerManagerPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new PlayerSessionListener(playerDirectory, this::publishRosterChange), this);
         getServer().getPluginManager().registerEvents(
                 new ModerationListener(this, punishmentService, ipRepository), this);
-        getServer().getPluginManager().registerEvents(new ActionListener(this, actionService), this);
+        getServer().getPluginManager().registerEvents(new ActionListener(this, actionService, inventoryService), this);
         registerCommands();
         maintenanceTask = getServer().getScheduler().runTaskTimerAsynchronously(this, apiRoutes::prune, 20L * 60, 20L * 600);
         printStartupBanner();
@@ -142,6 +150,11 @@ public final class PlayerManagerPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (inventoryService != null) {
+            for (org.bukkit.entity.Player player : getServer().getOnlinePlayers()) {
+                inventoryService.capture(player);
+            }
+        }
         if (maintenanceTask != null) {
             maintenanceTask.cancel();
             maintenanceTask = null;

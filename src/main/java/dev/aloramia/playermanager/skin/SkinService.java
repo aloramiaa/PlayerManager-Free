@@ -3,6 +3,7 @@ package dev.aloramia.playermanager.skin;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.profile.PlayerProfile;
+import org.bukkit.profile.PlayerTextures;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -33,6 +34,12 @@ public final class SkinService {
     public record HeadResult(byte[] png, boolean cacheable, long lastModified) {
     }
 
+    public record FullSkin(byte[] png, boolean cacheable, long lastModified) {
+    }
+
+    private record ModelEntry(String model, long expiresAt) {
+    }
+
     private static final int MAX_SKIN_BYTES = 512 * 1024;
     private static final long FAILURE_BACKOFF_MS = 5 * 60_000L;
 
@@ -45,6 +52,7 @@ public final class SkinService {
     private final HttpClient httpClient;
     private final Map<UUID, Long> nextLookupAt = new ConcurrentHashMap<>();
     private final Map<UUID, Object> locks = new ConcurrentHashMap<>();
+    private final Map<UUID, ModelEntry> models = new ConcurrentHashMap<>();
 
     public SkinService(Path directory, boolean enabled, boolean lookupOnlineMode, Duration cacheDuration,
                        String version, Logger logger) {
@@ -92,6 +100,57 @@ public final class SkinService {
             return Optional.empty();
         }
         return Optional.ofNullable(loadSkin(uuid));
+    }
+
+    /**
+     * Returns the full skin texture for the 3D viewer, or a generated
+     * full-body placeholder with the same palette as the placeholder head.
+     */
+    public FullSkin getFullSkin(UUID uuid) {
+        if (enabled) {
+            byte[] skin = loadSkin(uuid);
+            if (skin != null) {
+                Path file = skinFile(uuid);
+                long modified = 0;
+                try {
+                    modified = Files.getLastModifiedTime(file).toMillis();
+                } catch (IOException ignored) {
+                    // The header is only a cache hint.
+                }
+                return new FullSkin(skin, true, modified);
+            }
+        }
+        return new FullSkin(placeholderSkin(uuid), false, 0);
+    }
+
+    public String skinModel(UUID uuid) {
+        long now = System.currentTimeMillis();
+        ModelEntry cached = models.get(uuid);
+        if (cached != null && cached.expiresAt() > now) {
+            return cached.model();
+        }
+        String model = resolveSkinModel(uuid);
+        long ttl = Math.min(Math.max(cacheMillis, 60_000L), 3_600_000L);
+        models.put(uuid, new ModelEntry(model, now + ttl));
+        return model;
+    }
+
+    private String resolveSkinModel(UUID uuid) {
+        try {
+            PlayerProfile profile = Bukkit.getOfflinePlayer(uuid).getPlayerProfile();
+            if (profile.getTextures().getSkin() == null && lookupOnlineMode) {
+                PlayerProfile updated = profile.update().get(3, TimeUnit.SECONDS);
+                if (updated != null) {
+                    profile = updated;
+                }
+            }
+            return profile.getTextures().getSkinModel() == PlayerTextures.SkinModel.SLIM ? "slim" : "classic";
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return "classic";
+        } catch (Exception e) {
+            return "classic";
+        }
     }
 
     private byte[] loadSkin(UUID uuid) {
@@ -271,6 +330,69 @@ public final class SkinService {
     }
 
     static byte[] placeholder(UUID uuid) {
+        int[] cells = placeholderCells(uuid);
+        BufferedImage head = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < 64; y++) {
+            for (int x = 0; x < 64; x++) {
+                head.setRGB(x, y, cells[(y / 8) * 8 + (x / 8)]);
+            }
+        }
+        try {
+            return pngBytes(head);
+        } catch (IOException e) {
+            throw new IllegalStateException("Could not create placeholder head", e);
+        }
+    }
+
+    static byte[] placeholderSkin(UUID uuid) {
+        float hue = Math.floorMod(uuid.hashCode(), 360) / 360.0f;
+        int skin = 0xFF000000 | java.awt.Color.HSBtoRGB(hue, 0.28f, 0.86f);
+        int skinShade = 0xFF000000 | java.awt.Color.HSBtoRGB(hue, 0.34f, 0.70f);
+        int hair = 0xFF000000 | java.awt.Color.HSBtoRGB(hue, 0.42f, 0.42f);
+        float shirtHue = (hue + 0.52f) % 1.0f;
+        int shirt = 0xFF000000 | java.awt.Color.HSBtoRGB(shirtHue, 0.46f, 0.62f);
+        int shirtLight = 0xFF000000 | java.awt.Color.HSBtoRGB(shirtHue, 0.40f, 0.74f);
+        int pants = 0xFF000000 | java.awt.Color.HSBtoRGB(shirtHue, 0.32f, 0.36f);
+        int shoes = 0xFF000000 | java.awt.Color.HSBtoRGB(shirtHue, 0.30f, 0.22f);
+        int[] cells = placeholderCells(uuid);
+
+        BufferedImage skinImage = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);
+        fill(skinImage, 0, 0, 32, 16, skin);
+        fill(skinImage, 8, 0, 8, 8, hair);
+        fill(skinImage, 24, 8, 8, 8, hair);
+        fill(skinImage, 0, 8, 8, 8, skinShade);
+        fill(skinImage, 16, 8, 8, 8, skin);
+        for (int y = 0; y < 8; y++) {
+            for (int x = 0; x < 8; x++) {
+                skinImage.setRGB(8 + x, 8 + y, cells[y * 8 + x]);
+            }
+        }
+        fill(skinImage, 16, 16, 24, 16, shirt);
+        fill(skinImage, 20, 20, 8, 10, shirtLight);
+        fill(skinImage, 40, 16, 16, 16, shirt);
+        fill(skinImage, 40, 26, 16, 6, skin);
+        fill(skinImage, 32, 48, 16, 16, shirt);
+        fill(skinImage, 32, 58, 16, 6, skin);
+        fill(skinImage, 0, 16, 16, 16, pants);
+        fill(skinImage, 16, 48, 16, 16, pants);
+        fill(skinImage, 0, 26, 16, 6, shoes);
+        fill(skinImage, 16, 58, 16, 6, shoes);
+        try {
+            return pngBytes(skinImage);
+        } catch (IOException e) {
+            throw new IllegalStateException("Could not create placeholder skin", e);
+        }
+    }
+
+    private static void fill(BufferedImage image, int x, int y, int width, int height, int color) {
+        for (int row = y; row < y + height; row++) {
+            for (int column = x; column < x + width; column++) {
+                image.setRGB(column, row, color);
+            }
+        }
+    }
+
+    private static int[] placeholderCells(UUID uuid) {
         float hue = Math.floorMod(uuid.hashCode(), 360) / 360.0f;
         int face = 0xFF000000 | java.awt.Color.HSBtoRGB(hue, 0.32f, 0.80f);
         int faceShade = 0xFF000000 | java.awt.Color.HSBtoRGB(hue, 0.38f, 0.68f);
@@ -298,18 +420,7 @@ public final class SkinService {
                 cells[y * 8 + x] = color;
             }
         }
-
-        BufferedImage head = new BufferedImage(64, 64, BufferedImage.TYPE_INT_ARGB);
-        for (int y = 0; y < 64; y++) {
-            for (int x = 0; x < 64; x++) {
-                head.setRGB(x, y, cells[(y / 8) * 8 + (x / 8)]);
-            }
-        }
-        try {
-            return pngBytes(head);
-        } catch (IOException e) {
-            throw new IllegalStateException("Could not create placeholder head", e);
-        }
+        return cells;
     }
 
     private static byte[] pngBytes(BufferedImage image) throws IOException {
