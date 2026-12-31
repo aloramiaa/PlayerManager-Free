@@ -1,6 +1,7 @@
 package dev.aloramia.playermanager.server;
 
 import dev.aloramia.playermanager.PlayerManagerPlugin;
+import dev.aloramia.playermanager.compat.ServerCompat;
 import dev.aloramia.playermanager.player.PlayerDirectory;
 import org.bukkit.Bukkit;
 import org.bukkit.scheduler.BukkitTask;
@@ -45,7 +46,7 @@ public final class ServerStatusService {
         this.directory = directory;
         this.startedAt = System.currentTimeMillis();
         this.serverName = Bukkit.getServer().getName();
-        this.minecraftVersion = Bukkit.getMinecraftVersion();
+        this.minecraftVersion = ServerCompat.minecraftVersion();
         this.version = Bukkit.getVersion();
         this.bukkitVersion = Bukkit.getBukkitVersion();
         this.motd = cleanMotd(Bukkit.getMotd());
@@ -117,7 +118,7 @@ public final class ServerStatusService {
                 directory.peakPlayers(),
                 Math.round(tps * 100.0) / 100.0,
                 Math.max(0, (now - startedAt) / 1000),
-                plugin.getPluginMeta().getVersion(),
+                plugin.getDescription().getVersion(),
                 now
         );
     }

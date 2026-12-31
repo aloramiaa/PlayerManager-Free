@@ -2,21 +2,23 @@ package dev.aloramia.playermanager.inventory;
 
 import dev.aloramia.playermanager.actions.ActionRules;
 import dev.aloramia.playermanager.assets.IconCatalog;
+import dev.aloramia.playermanager.compat.PotionCompat;
+import dev.aloramia.playermanager.compat.TextCompat;
 import dev.aloramia.playermanager.web.ApiException;
-import io.papermc.paper.datacomponent.DataComponentTypes;
-import io.papermc.paper.datacomponent.item.ItemArmorTrim;
-import io.papermc.paper.datacomponent.item.ItemContainerContents;
-import io.papermc.paper.datacomponent.item.ItemEnchantments;
-import io.papermc.paper.datacomponent.item.ItemLore;
-import io.papermc.paper.datacomponent.item.PotionContents;
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Registry;
+import org.bukkit.block.BlockState;
+import org.bukkit.block.ShulkerBox;
 import org.bukkit.enchantments.Enchantment;
+import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ArmorMeta;
+import org.bukkit.inventory.meta.BlockStateMeta;
+import org.bukkit.inventory.meta.Damageable;
+import org.bukkit.inventory.meta.EnchantmentStorageMeta;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.inventory.meta.PotionMeta;
 import org.bukkit.inventory.meta.trim.ArmorTrim;
 import org.bukkit.inventory.meta.trim.TrimMaterial;
 import org.bukkit.inventory.meta.trim.TrimPattern;
@@ -29,9 +31,11 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Converts Paper item stacks to panel JSON via the data component API and
- * builds stacks from validated edit payloads. All methods that touch item
- * components run on the Paper main thread.
+ * Converts Paper item stacks to panel JSON and builds stacks from validated
+ * edit payloads. Uses only the stable legacy Bukkit ItemMeta API family,
+ * which exists unchanged from Paper 1.20 through 26.4.1, and hides potion
+ * metadata differences behind {@link PotionCompat}. All methods that touch
+ * items run on the Paper main thread.
  */
 public final class ItemCodec {
 
@@ -47,6 +51,7 @@ public final class ItemCodec {
             return null;
         }
         Material type = stack.getType();
+        ItemMeta meta = stack.getItemMeta();
         String material = type.getKey().toString();
         String label = ActionRules.prettyKey(material);
 
@@ -57,22 +62,25 @@ public final class ItemCodec {
         out.put("maxStackSize", stack.getMaxStackSize());
         out.put("icon", iconFile(stack));
 
-        Component customName = stack.hasData(DataComponentTypes.CUSTOM_NAME)
-                ? stack.getData(DataComponentTypes.CUSTOM_NAME) : null;
-        if (customName != null) {
-            String plain = plainText(customName);
-            out.put("customName", plain);
-            out.put("name", plain);
+        if (meta != null && meta.hasDisplayName()) {
+            String rawName = meta.getDisplayName();
+            if (rawName != null) {
+                String plain = TextCompat.stripLegacyColors(rawName);
+                out.put("customName", plain);
+                out.put("name", plain);
+            } else {
+                out.put("name", label);
+            }
         } else {
             out.put("name", label);
         }
 
         List<String> lore = new ArrayList<>();
-        if (stack.hasData(DataComponentTypes.LORE)) {
-            ItemLore loreComponent = stack.getData(DataComponentTypes.LORE);
-            if (loreComponent != null) {
-                for (Component line : loreComponent.lines()) {
-                    lore.add(plainText(line));
+        if (meta != null && meta.hasLore()) {
+            List<String> rawLore = meta.getLore();
+            if (rawLore != null) {
+                for (String line : rawLore) {
+                    lore.add(TextCompat.stripLegacyColors(line));
                 }
             }
         }
@@ -82,33 +90,30 @@ public final class ItemCodec {
 
         boolean stored = type == Material.ENCHANTED_BOOK;
         Map<Enchantment, Integer> enchantmentData = null;
-        if (stored) {
-            if (stack.hasData(DataComponentTypes.STORED_ENCHANTMENTS)) {
-                ItemEnchantments component = stack.getData(DataComponentTypes.STORED_ENCHANTMENTS);
-                if (component != null && !component.enchantments().isEmpty()) {
-                    enchantmentData = component.enchantments();
-                }
+        if (stored && meta instanceof EnchantmentStorageMeta storageMeta && storageMeta.hasStoredEnchants()) {
+            Map<Enchantment, Integer> storedEnchants = storageMeta.getStoredEnchants();
+            if (!storedEnchants.isEmpty()) {
+                enchantmentData = storedEnchants;
             }
-            if (enchantmentData == null && stack.hasData(DataComponentTypes.ENCHANTMENTS)) {
-                ItemEnchantments component = stack.getData(DataComponentTypes.ENCHANTMENTS);
-                if (component != null && !component.enchantments().isEmpty()) {
-                    enchantmentData = component.enchantments();
-                    stored = false;
-                }
-            }
-        } else if (stack.hasData(DataComponentTypes.ENCHANTMENTS)) {
-            ItemEnchantments component = stack.getData(DataComponentTypes.ENCHANTMENTS);
-            if (component != null && !component.enchantments().isEmpty()) {
-                enchantmentData = component.enchantments();
+        }
+        if (meta != null && meta.hasEnchants()) {
+            Map<Enchantment, Integer> normalEnchants = meta.getEnchants();
+            if (enchantmentData == null && !normalEnchants.isEmpty()) {
+                enchantmentData = normalEnchants;
+                stored = false;
             }
         }
         List<Map<String, Object>> enchantments = new ArrayList<>();
         if (enchantmentData != null) {
             List<Map.Entry<Enchantment, Integer>> entries = new ArrayList<>(enchantmentData.entrySet());
-            entries.sort(Comparator.comparing(entry -> entry.getKey().getKey().toString()));
+            entries.sort(Comparator.comparing(entry -> String.valueOf(entry.getKey().getKey())));
             for (Map.Entry<Enchantment, Integer> entry : entries) {
+                NamespacedKey key = entry.getKey().getKey();
+                if (key == null) {
+                    continue;
+                }
                 Map<String, Object> item = new LinkedHashMap<>();
-                item.put("id", entry.getKey().getKey().toString());
+                item.put("id", key.toString());
                 item.put("level", entry.getValue());
                 enchantments.add(item);
             }
@@ -116,13 +121,12 @@ public final class ItemCodec {
         out.put("enchantments", enchantments);
         out.put("storedEnchantments", stored);
 
-        if (stack.hasData(DataComponentTypes.TRIM)) {
-            ItemArmorTrim component = stack.getData(DataComponentTypes.TRIM);
-            if (component != null && component.armorTrim() != null) {
-                ArmorTrim trim = component.armorTrim();
+        if (meta instanceof ArmorMeta armorMeta && armorMeta.hasTrim()) {
+            ArmorTrim trim = armorMeta.getTrim();
+            if (trim != null && trim.getPattern() != null && trim.getMaterial() != null) {
                 Map<String, Object> trimMap = new LinkedHashMap<>();
-                trimMap.put("pattern", Registry.TRIM_PATTERN.getKeyOrThrow(trim.getPattern()).toString());
-                trimMap.put("material", Registry.TRIM_MATERIAL.getKeyOrThrow(trim.getMaterial()).toString());
+                trimMap.put("pattern", trim.getPattern().getKey().toString());
+                trimMap.put("material", trim.getMaterial().getKey().toString());
                 out.put("trim", trimMap);
             }
         }
@@ -130,50 +134,48 @@ public final class ItemCodec {
         int maxDamage = type.getMaxDurability();
         if (maxDamage > 0) {
             int damage = 0;
-            if (stack.hasData(DataComponentTypes.DAMAGE)) {
-                Integer value = stack.getData(DataComponentTypes.DAMAGE);
-                if (value != null) {
-                    damage = value;
-                }
+            if (meta instanceof Damageable damageable && damageable.hasDamage()) {
+                damage = damageable.getDamage();
             }
             out.put("damage", damage);
             out.put("maxDamage", maxDamage);
         }
-        out.put("unbreakable", stack.hasData(DataComponentTypes.UNBREAKABLE));
-        out.put("trimmable", stack.getItemMeta() instanceof ArmorMeta);
+        out.put("unbreakable", meta != null && meta.isUnbreakable());
+        out.put("trimmable", meta instanceof ArmorMeta);
 
-        if (stack.hasData(DataComponentTypes.POTION_CONTENTS)) {
-            PotionContents contents = stack.getData(DataComponentTypes.POTION_CONTENTS);
-            if (contents != null && contents.potion() != null) {
-                out.put("potion", contents.potion().getKey().toString());
+        if (meta instanceof PotionMeta potionMeta) {
+            String potionKey = PotionCompat.keyOf(potionMeta);
+            if (potionKey != null && !potionKey.isBlank()) {
+                out.put("potion", potionKey.contains(":") ? potionKey : "minecraft:" + potionKey);
             }
         }
 
-        if (depth == 0 && stack.hasData(DataComponentTypes.CONTAINER)) {
-            ItemContainerContents contents = stack.getData(DataComponentTypes.CONTAINER);
-            if (contents != null) {
-                List<ItemStack> storedItems = contents.contents();
-                List<Map<String, Object>> slots = new ArrayList<>(27);
-                int count = 0;
-                for (int i = 0; i < 27; i++) {
-                    ItemStack nested = i < storedItems.size() ? storedItems.get(i) : null;
-                    Map<String, Object> nestedView = describe(nested, 1);
-                    if (nestedView != null) {
-                        count++;
+        if (depth == 0 && meta instanceof BlockStateMeta blockStateMeta && blockStateMeta.hasBlockState()) {
+            try {
+                BlockState state = blockStateMeta.getBlockState();
+                if (state instanceof ShulkerBox shulkerBox) {
+                    Inventory boxInventory = shulkerBox.getInventory();
+                    int size = Math.min(27, boxInventory.getSize());
+                    List<Map<String, Object>> slots = new ArrayList<>(27);
+                    int count = 0;
+                    for (int i = 0; i < 27; i++) {
+                        ItemStack nested = i < size ? boxInventory.getItem(i) : null;
+                        Map<String, Object> nestedView = describe(nested, 1);
+                        if (nestedView != null) {
+                            count++;
+                        }
+                        slots.add(nestedView);
                     }
-                    slots.add(nestedView);
+                    Map<String, Object> shulker = new LinkedHashMap<>();
+                    shulker.put("count", count);
+                    shulker.put("slots", slots);
+                    out.put("shulker", shulker);
                 }
-                Map<String, Object> shulker = new LinkedHashMap<>();
-                shulker.put("count", count);
-                shulker.put("slots", slots);
-                out.put("shulker", shulker);
+            } catch (RuntimeException ignored) {
+                // A malformed block state should not hide the rest of the item.
             }
         }
         return out;
-    }
-
-    private static String plainText(Component component) {
-        return PlainTextComponentSerializer.plainText().serialize(component);
     }
 
     public static ItemStack buildStack(String materialKey, int amount, Map<String, Integer> enchantments,
@@ -210,32 +212,45 @@ public final class ItemCodec {
                 resolved.put(enchantment, level);
             }
         }
-        if (stack.getType() == Material.ENCHANTED_BOOK) {
-            if (resolved.isEmpty()) {
-                stack.unsetData(DataComponentTypes.STORED_ENCHANTMENTS);
-            } else {
-                stack.setData(DataComponentTypes.STORED_ENCHANTMENTS, ItemEnchantments.itemEnchantments(resolved));
-            }
-        } else {
-            if (resolved.isEmpty()) {
-                stack.unsetData(DataComponentTypes.ENCHANTMENTS);
-            } else {
-                stack.setData(DataComponentTypes.ENCHANTMENTS, ItemEnchantments.itemEnchantments(resolved));
-            }
+        ItemMeta meta = stack.getItemMeta();
+        if (meta == null) {
+            return;
         }
+        if (stack.getType() == Material.ENCHANTED_BOOK && meta instanceof EnchantmentStorageMeta storageMeta) {
+            for (Enchantment existing : new ArrayList<>(storageMeta.getStoredEnchants().keySet())) {
+                storageMeta.removeStoredEnchant(existing);
+            }
+            for (Map.Entry<Enchantment, Integer> entry : resolved.entrySet()) {
+                storageMeta.addStoredEnchant(entry.getKey(), entry.getValue(), true);
+            }
+            stack.setItemMeta(storageMeta);
+            return;
+        }
+        for (Enchantment existing : new ArrayList<>(meta.getEnchants().keySet())) {
+            meta.removeEnchant(existing);
+        }
+        for (Map.Entry<Enchantment, Integer> entry : resolved.entrySet()) {
+            meta.addEnchant(entry.getKey(), entry.getValue(), true);
+        }
+        stack.setItemMeta(meta);
     }
 
     public static void applyTrim(ItemStack stack, String patternKey, String materialKey) {
         boolean emptyPattern = patternKey == null || patternKey.isBlank();
         boolean emptyMaterial = materialKey == null || materialKey.isBlank();
         if (emptyPattern && emptyMaterial) {
-            stack.unsetData(DataComponentTypes.TRIM);
+            ItemMeta meta = stack.getItemMeta();
+            if (meta instanceof ArmorMeta armorMeta && armorMeta.hasTrim()) {
+                armorMeta.setTrim(null);
+                stack.setItemMeta(armorMeta);
+            }
             return;
         }
         if (emptyPattern || emptyMaterial) {
             throw ApiException.badRequest("Choose both a trim pattern and a trim material, or leave both empty.");
         }
-        if (!(stack.getItemMeta() instanceof ArmorMeta)) {
+        ItemMeta meta = stack.getItemMeta();
+        if (!(meta instanceof ArmorMeta armorMeta)) {
             throw ApiException.badRequest("Armor trims can only be applied to armor.");
         }
         TrimPattern pattern = resolveTrimPattern(patternKey);
@@ -246,8 +261,8 @@ public final class ItemCodec {
         if (material == null) {
             throw ApiException.badRequest("'" + materialKey + "' is not a valid armor trim material.");
         }
-        stack.setData(DataComponentTypes.TRIM,
-                ItemArmorTrim.itemArmorTrim(new ArmorTrim(material, pattern)));
+        armorMeta.setTrim(new ArmorTrim(material, pattern));
+        stack.setItemMeta(armorMeta);
     }
 
     public static ItemStack replaceStack(ItemStack source, String targetMaterialKey) {
@@ -262,32 +277,32 @@ public final class ItemCodec {
             try {
                 applyEnchantments(replacement, enchantments);
             } catch (ApiException ignored) {
-                // Keep the replacement even if a component cannot be carried over.
+                // Keep the replacement even if an enchantment cannot be carried over.
             }
         }
-        if (source.hasData(DataComponentTypes.TRIM) && replacement.getItemMeta() instanceof ArmorMeta) {
-            ItemArmorTrim trim = source.getData(DataComponentTypes.TRIM);
-            if (trim != null && trim.armorTrim() != null) {
+        Map<String, Object> sourceView = describe(source, 1);
+        Object trimValue = sourceView == null ? null : sourceView.get("trim");
+        if (trimValue instanceof Map<?, ?> existingTrim && replacement.getItemMeta() instanceof ArmorMeta) {
+            Object pattern = existingTrim.get("pattern");
+            Object material = existingTrim.get("material");
+            if (pattern != null && material != null) {
                 try {
-                    applyTrim(replacement,
-                            Registry.TRIM_PATTERN.getKeyOrThrow(trim.armorTrim().getPattern()).toString(),
-                            Registry.TRIM_MATERIAL.getKeyOrThrow(trim.armorTrim().getMaterial()).toString());
+                    applyTrim(replacement, pattern.toString(), material.toString());
                 } catch (ApiException ignored) {
                     // Trim only carries over to armor.
                 }
             }
         }
-        if (source.hasData(DataComponentTypes.CUSTOM_NAME)) {
-            Component name = source.getData(DataComponentTypes.CUSTOM_NAME);
-            if (name != null) {
-                replacement.setData(DataComponentTypes.CUSTOM_NAME, name);
+        ItemMeta sourceMeta = source.getItemMeta();
+        ItemMeta replacementMeta = replacement.getItemMeta();
+        if (sourceMeta != null && replacementMeta != null) {
+            if (sourceMeta.hasDisplayName()) {
+                replacementMeta.setDisplayName(sourceMeta.getDisplayName());
             }
-        }
-        if (source.hasData(DataComponentTypes.LORE)) {
-            ItemLore lore = source.getData(DataComponentTypes.LORE);
-            if (lore != null) {
-                replacement.setData(DataComponentTypes.LORE, ItemLore.lore(lore.lines()));
+            if (sourceMeta.hasLore()) {
+                replacementMeta.setLore(sourceMeta.getLore());
             }
+            replacement.setItemMeta(replacementMeta);
         }
         return replacement;
     }
@@ -297,20 +312,26 @@ public final class ItemCodec {
         if (stack == null) {
             return result;
         }
-        boolean book = stack.getType() == Material.ENCHANTED_BOOK;
-        if (book && stack.hasData(DataComponentTypes.STORED_ENCHANTMENTS)) {
-            ItemEnchantments component = stack.getData(DataComponentTypes.STORED_ENCHANTMENTS);
-            if (component != null) {
-                component.enchantments().forEach((enchantment, level) ->
-                        result.put(enchantment.getKey().toString(), level));
-            }
+        ItemMeta meta = stack.getItemMeta();
+        if (meta == null) {
+            return result;
         }
-        if (result.isEmpty() && stack.hasData(DataComponentTypes.ENCHANTMENTS)) {
-            ItemEnchantments component = stack.getData(DataComponentTypes.ENCHANTMENTS);
-            if (component != null) {
-                component.enchantments().forEach((enchantment, level) ->
-                        result.put(enchantment.getKey().toString(), level));
-            }
+        if (stack.getType() == Material.ENCHANTED_BOOK && meta instanceof EnchantmentStorageMeta storageMeta
+                && storageMeta.hasStoredEnchants()) {
+            storageMeta.getStoredEnchants().forEach((enchantment, level) -> {
+                NamespacedKey key = enchantment.getKey();
+                if (key != null) {
+                    result.put(key.toString(), level);
+                }
+            });
+        }
+        if (result.isEmpty() && meta.hasEnchants()) {
+            meta.getEnchants().forEach((enchantment, level) -> {
+                NamespacedKey key = enchantment.getKey();
+                if (key != null) {
+                    result.put(key.toString(), level);
+                }
+            });
         }
         return result;
     }
@@ -321,30 +342,30 @@ public final class ItemCodec {
     }
 
     public static Enchantment resolveEnchantment(String rawKey) {
-        if (rawKey == null || rawKey.isBlank()) {
-            return null;
-        }
-        String key = rawKey.contains(":") ? rawKey : "minecraft:" + rawKey;
-        NamespacedKey namespaced = NamespacedKey.fromString(key);
+        NamespacedKey namespaced = key(rawKey);
         return namespaced == null ? null : Registry.ENCHANTMENT.get(namespaced);
     }
 
     public static TrimPattern resolveTrimPattern(String rawKey) {
-        if (rawKey == null || rawKey.isBlank()) {
-            return null;
-        }
-        String key = rawKey.contains(":") ? rawKey : "minecraft:" + rawKey;
-        NamespacedKey namespaced = NamespacedKey.fromString(key);
+        NamespacedKey namespaced = key(rawKey);
         return namespaced == null ? null : Registry.TRIM_PATTERN.get(namespaced);
     }
 
     public static TrimMaterial resolveTrimMaterial(String rawKey) {
+        NamespacedKey namespaced = key(rawKey);
+        return namespaced == null ? null : Registry.TRIM_MATERIAL.get(namespaced);
+    }
+
+    private static NamespacedKey key(String rawKey) {
         if (rawKey == null || rawKey.isBlank()) {
             return null;
         }
         String key = rawKey.contains(":") ? rawKey : "minecraft:" + rawKey;
-        NamespacedKey namespaced = NamespacedKey.fromString(key);
-        return namespaced == null ? null : Registry.TRIM_MATERIAL.get(namespaced);
+        try {
+            return NamespacedKey.fromString(key);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
     }
 
     public static String encode(ItemStack stack) {
@@ -369,10 +390,12 @@ public final class ItemCodec {
     public static String iconFile(ItemStack stack) {
         String base = stack.getType().getKey().getKey();
         String plain = "minecraft__" + base + ".png";
-        if (stack.hasData(DataComponentTypes.POTION_CONTENTS)) {
-            PotionContents contents = stack.getData(DataComponentTypes.POTION_CONTENTS);
-            if (contents != null && contents.potion() != null && contents.potion().getKey() != null) {
-                String variant = "minecraft__" + base + "__" + contents.potion().getKey().getKey() + ".png";
+        ItemMeta meta = stack.getItemMeta();
+        if (meta instanceof PotionMeta potionMeta) {
+            String potionKey = PotionCompat.keyOf(potionMeta);
+            if (potionKey != null && !potionKey.isBlank()) {
+                String path = potionKey.contains(":") ? potionKey.substring(potionKey.indexOf(':') + 1) : potionKey;
+                String variant = "minecraft__" + base + "__" + path + ".png";
                 if (IconCatalog.contains(variant)) {
                     return variant;
                 }

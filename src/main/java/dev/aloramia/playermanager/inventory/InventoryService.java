@@ -168,14 +168,14 @@ public final class InventoryService {
 
         List<Map<String, Object>> trimPatterns = new ArrayList<>();
         for (TrimPattern pattern : Registry.TRIM_PATTERN) {
-            String id = Registry.TRIM_PATTERN.getKeyOrThrow(pattern).toString();
+            String id = pattern.getKey().toString();
             trimPatterns.add(Map.of("id", id, "label", ActionRules.prettyKey(id)));
         }
         trimPatterns.sort(Comparator.comparing(entry -> String.valueOf(entry.get("id"))));
 
         List<Map<String, Object>> trimMaterials = new ArrayList<>();
         for (TrimMaterial material : Registry.TRIM_MATERIAL) {
-            String id = Registry.TRIM_MATERIAL.getKeyOrThrow(material).toString();
+            String id = material.getKey().toString();
             trimMaterials.add(Map.of("id", id, "label", ActionRules.prettyKey(id)));
         }
         trimMaterials.sort(Comparator.comparing(entry -> String.valueOf(entry.get("id"))));

@@ -53,7 +53,7 @@ export function renderAuth(root, mode, { version = '', notice = '', onAuthentica
             </div>
           </div>
           <div class="auth-pitch">
-            <span class="eyebrow">Paper 26.3 panel</span>
+            <span class="eyebrow">Paper 1.20–26.4 panel</span>
             <h1>Your server's players,<br>all in one place.</h1>
             <p>See who is online, open detailed player profiles and keep an eye on your Paper server from a clean, private dashboard.</p>
             <ul class="auth-points">

@@ -102,13 +102,75 @@ class UpdateInstallerTest {
         assertTrue(Files.exists(updates.resolve("staged-1.2.0.jar")));
     }
 
-    private Path pluginJar(String version) throws IOException {
-        Path jar = tempDir.resolve("plugin-" + version + ".jar");
+    @Test
+    void rejectsIncompatibleServerVersion() throws IOException {
+        Path jar = pluginJar("2.0.0", "1.21", "26.4.1");
+        assertFalse(UpdateInstaller.isVerifiedPluginJar(jar, "2.0.0", "1.20.4"));
+        assertTrue(UpdateInstaller.isVerifiedPluginJar(jar, "2.0.0", "1.21.1"));
+        assertTrue(UpdateInstaller.isVerifiedPluginJar(jar, "2.0.0", "26.4.1"));
+
+        UpdateInstaller.Verification verification = UpdateInstaller.verifyPluginJar(jar, "2.0.0", "1.20.4");
+        assertEquals(UpdateInstaller.VerificationStatus.INCOMPATIBLE_SERVER, verification.status());
+        assertTrue(verification.detail().contains("1.21"));
+    }
+
+    @Test
+    void acceptsJarWithoutCompatibilityMetadata() throws IOException {
+        Path legacy = pluginJar("2.0.0");
+        assertTrue(UpdateInstaller.isVerifiedPluginJar(legacy, "2.0.0", "1.20.1"));
+    }
+
+    @Test
+    void rejectsMalformedCompatibilityMetadata() throws IOException {
+        Path jar = pluginJar("2.0.0", "1.20", "not-a-version");
+        UpdateInstaller.Verification verification = UpdateInstaller.verifyPluginJar(jar, "2.0.0", "1.20.1");
+        assertEquals(UpdateInstaller.VerificationStatus.INVALID_COMPATIBILITY, verification.status());
+    }
+
+    @Test
+    void rejectsReversedCompatibilityRange() throws IOException {
+        Path jar = pluginJar("2.0.0", "26.4.1", "1.20");
+        UpdateInstaller.Verification verification = UpdateInstaller.verifyPluginJar(jar, "2.0.0", "1.20.1");
+        assertEquals(UpdateInstaller.VerificationStatus.INVALID_COMPATIBILITY, verification.status());
+    }
+
+    @Test
+    void pluginDescriptorWithoutPaperPluginYmlIsAccepted() throws IOException {
+        Path jar = tempDir.resolve("plugin-yml-only-" + System.nanoTime() + ".jar");
         try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(jar))) {
-            zip.putNextEntry(new ZipEntry("paper-plugin.yml"));
-            zip.write(("name: PlayerManager-Free\nversion: '" + version + "'\napi-version: '26.3'\n")
+            zip.putNextEntry(new ZipEntry("plugin.yml"));
+            zip.write("name: PlayerManager-Free\nversion: '2.0.0'\napi-version: '1.20'\n"
                     .getBytes(java.nio.charset.StandardCharsets.UTF_8));
             zip.closeEntry();
+        }
+        assertTrue(UpdateInstaller.isVerifiedPluginJar(jar, "2.0.0", "1.20.1"));
+    }
+
+    @Test
+    void descriptorVersionMismatchIsReported() throws IOException {
+        Path jar = pluginJar("2.0.0", "1.20", "26.4.1");
+        UpdateInstaller.Verification verification = UpdateInstaller.verifyPluginJar(jar, "2.0.1", "1.20.1");
+        assertEquals(UpdateInstaller.VerificationStatus.VERSION_MISMATCH, verification.status());
+    }
+
+    private Path pluginJar(String version) throws IOException {
+        return pluginJar(version, null, null);
+    }
+
+    private Path pluginJar(String version, String minServer, String maxServer)
+            throws IOException {
+        Path jar = tempDir.resolve("plugin-" + version + "-" + System.nanoTime() + ".jar");
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(jar))) {
+            zip.putNextEntry(new ZipEntry("paper-plugin.yml"));
+            zip.write(("name: PlayerManager-Free\nversion: '" + version + "'\napi-version: '1.20'\n")
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            zip.closeEntry();
+            if (minServer != null && maxServer != null) {
+                zip.putNextEntry(new ZipEntry("compatibility.yml"));
+                zip.write(("min-server: '" + minServer + "'\nmax-server: '" + maxServer + "'\nmin-java: '17'\n")
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                zip.closeEntry();
+            }
         }
         return jar;
     }

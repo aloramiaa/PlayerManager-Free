@@ -12,7 +12,7 @@ val paperApiVersion = providers.gradleProperty("paperApiVersion").get()
 
 java {
     toolchain {
-        languageVersion = JavaLanguageVersion.of(25)
+        languageVersion = JavaLanguageVersion.of(17)
     }
 }
 
@@ -40,8 +40,13 @@ tasks.processResources {
     // Track the version so a version bump alone re-runs resource expansion.
     inputs.property("pluginVersion", project.version)
 
-    filesMatching("paper-plugin.yml") {
-        expand("version" to project.version)
+    filesMatching(listOf("paper-plugin.yml", "plugin.yml", "compatibility.yml")) {
+        expand(
+            "version" to project.version,
+            "supportedServerMin" to providers.gradleProperty("supportedServerMin").get(),
+            "supportedServerMax" to providers.gradleProperty("supportedServerMax").get(),
+            "minJava" to providers.gradleProperty("minJava").get()
+        )
     }
 }
 

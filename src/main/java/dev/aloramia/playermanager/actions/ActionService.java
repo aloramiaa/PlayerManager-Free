@@ -5,6 +5,8 @@ import com.google.gson.JsonObject;
 import dev.aloramia.playermanager.PlayerManagerPlugin;
 import dev.aloramia.playermanager.auth.Account;
 import dev.aloramia.playermanager.auth.SessionContext;
+import dev.aloramia.playermanager.compat.AttributeCompat;
+import dev.aloramia.playermanager.compat.RegistryCompat;
 import dev.aloramia.playermanager.inventory.InventoryRules;
 import dev.aloramia.playermanager.inventory.InventoryService;
 import dev.aloramia.playermanager.inventory.ItemCodec;
@@ -26,8 +28,6 @@ import org.bukkit.Statistic;
 import org.bukkit.World;
 import org.bukkit.advancement.Advancement;
 import org.bukkit.advancement.AdvancementProgress;
-import org.bukkit.attribute.Attribute;
-import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.EquipmentSlot;
@@ -323,8 +323,11 @@ public final class ActionService {
                     .sorted()
                     .toList();
             List<String> effects = new ArrayList<>();
-            for (PotionEffectType type : Registry.EFFECT) {
-                effects.add(type.getKey().toString());
+            Registry<PotionEffectType> effectRegistry = RegistryCompat.effects();
+            if (effectRegistry != null) {
+                for (PotionEffectType type : effectRegistry) {
+                    effects.add(type.getKey().toString());
+                }
             }
             effects.sort(Comparator.naturalOrder());
             Map<String, Object> live = null;
@@ -496,7 +499,7 @@ public final class ActionService {
             }
             case "give" -> giveItem(player, payload);
             case "effects.add" -> addPotionEffect(player, payload);
-            case "effects.clear" -> player.clearActivePotionEffects();
+            case "effects.clear" -> clearPotionEffects(player);
             case "vitals" -> applyVitals(player, payload);
             case "inventory.clear", "inventory.slot.set", "inventory.slot.clear", "inventory.tab.clear",
                  "inventory.enchant", "inventory.trim", "inventory.replace" ->
@@ -573,7 +576,8 @@ public final class ActionService {
 
     private static void addPotionEffect(Player player, Map<String, Object> payload) {
         NamespacedKey key = NamespacedKey.fromString(ActionRules.stringValue(payload.get("effect")));
-        PotionEffectType type = key == null ? null : Registry.EFFECT.get(key);
+        Registry<PotionEffectType> effectRegistry = RegistryCompat.effects();
+        PotionEffectType type = key == null || effectRegistry == null ? null : effectRegistry.get(key);
         if (type == null) {
             throw ApiException.badRequest("That potion effect is not available on this server.");
         }
@@ -609,7 +613,7 @@ public final class ActionService {
         player.closeInventory();
         player.getInventory().clear();
         player.getEnderChest().clear();
-        player.clearActivePotionEffects();
+        clearPotionEffects(player);
         player.setFireTicks(0);
         player.setFallDistance(0f);
         player.setExp(0f);
@@ -706,7 +710,7 @@ public final class ActionService {
             player.setFireTicks(0);
         }
 
-        player.clearActivePotionEffects();
+        clearPotionEffects(player);
         JsonElement effects = snapshot.get("effects");
         if (effects != null && effects.isJsonArray()) {
             for (JsonElement element : effects.getAsJsonArray()) {
@@ -718,7 +722,8 @@ public final class ActionService {
                 if (key == null) {
                     continue;
                 }
-                PotionEffectType type = Registry.EFFECT.get(key);
+                Registry<PotionEffectType> effectRegistry = RegistryCompat.effects();
+                PotionEffectType type = effectRegistry == null ? null : effectRegistry.get(key);
                 if (type == null) {
                     continue;
                 }
@@ -944,7 +949,8 @@ public final class ActionService {
 
     private static String resolveEffectKey(String requested) {
         NamespacedKey key = NamespacedKey.fromString(requested);
-        PotionEffectType type = key == null ? null : Registry.EFFECT.get(key);
+        Registry<PotionEffectType> effectRegistry = RegistryCompat.effects();
+        PotionEffectType type = key == null || effectRegistry == null ? null : effectRegistry.get(key);
         return type == null ? null : type.getKey().toString();
     }
 
@@ -972,12 +978,12 @@ public final class ActionService {
 
     private static String resolveTrimPatternKey(String requested) {
         TrimPattern pattern = ItemCodec.resolveTrimPattern(requested);
-        return pattern == null ? null : Registry.TRIM_PATTERN.getKeyOrThrow(pattern).toString();
+        return pattern == null ? null : pattern.getKey().toString();
     }
 
     private static String resolveTrimMaterialKey(String requested) {
         TrimMaterial material = ItemCodec.resolveTrimMaterial(requested);
-        return material == null ? null : Registry.TRIM_MATERIAL.getKeyOrThrow(material).toString();
+        return material == null ? null : material.getKey().toString();
     }
 
     private static int totalExperienceForLevel(int level) {
@@ -992,9 +998,14 @@ public final class ActionService {
         return (int) Math.min(Integer.MAX_VALUE, Math.max(0, Math.round(total)));
     }
 
+    private static void clearPotionEffects(Player player) {
+        for (PotionEffect effect : new ArrayList<>(player.getActivePotionEffects())) {
+            player.removePotionEffect(effect.getType());
+        }
+    }
+
     private static double maxHealth(Player player) {
-        AttributeInstance attribute = player.getAttribute(Attribute.MAX_HEALTH);
-        return attribute == null ? 20.0 : attribute.getValue();
+        return AttributeCompat.maxHealth(player, 20.0);
     }
 
     private PlayerDirectory.PlayerSummary requireTarget(String rawUuid) {

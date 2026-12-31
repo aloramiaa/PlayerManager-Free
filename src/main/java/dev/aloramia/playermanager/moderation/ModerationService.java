@@ -12,6 +12,7 @@ import org.bukkit.BanList;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
+import java.lang.reflect.Method;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -420,24 +421,80 @@ public final class ModerationService {
     /**
      * Adds a profile ban keyed by UUID so renames cannot dodge it. The
      * profile name is only cosmetic; enforcement matches on the UUID.
+     * Servers older than 1.20.4 have no profile ban list, so they fall back
+     * to the vanilla name ban list while the plugin's own UUID punishment
+     * database remains authoritative everywhere.
      */
     private static void profileBan(UUID uuid, String fallbackName, String reason, Long expiresAt) {
         String name = Bukkit.getOfflinePlayer(uuid).getName();
         String banName = name == null || name.isBlank() ? fallbackName : name;
-        PlayerProfile profile = Bukkit.createProfile(uuid, banName);
-        profileBanList().addBan(profile, reason, expiresAt == null ? null : new Date(expiresAt), BAN_SOURCE);
+        Date expiry = expiresAt == null ? null : new Date(expiresAt);
+        BanList profileList = profileBanList();
+        if (profileList != null) {
+            try {
+                PlayerProfile profile = Bukkit.createProfile(uuid, banName);
+                invokeBanListAdd(profileList, profile, reason, expiry);
+                return;
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+                // Fall back to the name ban list below.
+            }
+        }
+        Bukkit.getBanList(BanList.Type.NAME).addBan(banName, reason, expiry, BAN_SOURCE);
     }
 
     private static void profilePardon(UUID uuid, String fallbackName) {
         String name = Bukkit.getOfflinePlayer(uuid).getName();
         String banName = name == null || name.isBlank() ? fallbackName : name;
-        PlayerProfile profile = Bukkit.createProfile(uuid, banName);
-        profileBanList().pardon(profile);
+        BanList profileList = profileBanList();
+        if (profileList != null) {
+            try {
+                PlayerProfile profile = Bukkit.createProfile(uuid, banName);
+                invokeBanListPardon(profileList, profile);
+                return;
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+                // Fall back to the name ban list below.
+            }
+        }
+        Bukkit.getBanList(BanList.Type.NAME).pardon(banName);
     }
 
-    @SuppressWarnings("unchecked")
-    private static BanList<PlayerProfile> profileBanList() {
-        return (BanList<PlayerProfile>) (BanList<?>) Bukkit.getBanList(BanList.Type.PROFILE);
+    private static void invokeBanListAdd(BanList list, PlayerProfile profile, String reason, Date expiry)
+            throws ReflectiveOperationException {
+        for (Method method : BanList.class.getMethods()) {
+            if (!method.getName().equals("addBan") || method.getParameterCount() != 4) {
+                continue;
+            }
+            Class<?>[] types = method.getParameterTypes();
+            if (types[0].isInstance(profile) && types[1] == String.class
+                    && types[2] == Date.class && types[3] == String.class) {
+                method.invoke(list, profile, reason, expiry, BAN_SOURCE);
+                return;
+            }
+        }
+        throw new NoSuchMethodException("BanList.addBan(profile)");
+    }
+
+    private static void invokeBanListPardon(BanList list, PlayerProfile profile) throws ReflectiveOperationException {
+        for (Method method : BanList.class.getMethods()) {
+            if (!method.getName().equals("pardon") || method.getParameterCount() != 1) {
+                continue;
+            }
+            if (method.getParameterTypes()[0].isInstance(profile)) {
+                method.invoke(list, profile);
+                return;
+            }
+        }
+        throw new NoSuchMethodException("BanList.pardon(profile)");
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static BanList profileBanList() {
+        try {
+            BanList.Type type = BanList.Type.valueOf("PROFILE");
+            return Bukkit.getBanList(type);
+        } catch (IllegalArgumentException | LinkageError ignored) {
+            return null;
+        }
     }
 
     /**

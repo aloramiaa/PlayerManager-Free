@@ -1,6 +1,7 @@
 package dev.aloramia.playermanager.web;
 
 import com.sun.net.httpserver.HttpExchange;
+import dev.aloramia.playermanager.compat.ThreadCompat;
 import com.sun.net.httpserver.HttpServer;
 
 import java.io.IOException;
@@ -73,7 +74,7 @@ public final class WebServer {
             return;
         }
         server = HttpServer.create(new InetSocketAddress(bindAddress, requestedPort), 0);
-        executor = Executors.newVirtualThreadPerTaskExecutor();
+        executor = ThreadCompat.newPerTaskExecutor("PlayerManager-Free-Web-");
         server.setExecutor(executor);
         server.createContext("/", this::handle);
         server.start();

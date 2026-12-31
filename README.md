@@ -5,12 +5,12 @@
 <p align="center">
   <a href="https://github.com/aloramiaa/PlayerManager-Free/releases"><img src="https://img.shields.io/github/v/release/aloramiaa/PlayerManager-Free?style=flat-square&color=ff6b35&label=release" alt="Latest release"></a>
   <a href="https://github.com/aloramiaa/PlayerManager-Free/releases"><img src="https://img.shields.io/github/downloads/aloramiaa/PlayerManager-Free/total?style=flat-square&color=3ddc97&label=downloads" alt="Downloads"></a>
-  <a href="https://papermc.io/"><img src="https://img.shields.io/badge/Paper-26.3-4b9cdb?style=flat-square" alt="Paper 26.3"></a>
-  <a href="https://adoptium.net/"><img src="https://img.shields.io/badge/Java-25-f89820&label=Java" alt="Java 25"></a>
+  <a href="docs/INSTALLATION.md#requirements"><img src="https://img.shields.io/badge/Paper-1.20--26.4.1-4b9cdb?style=flat-square" alt="Paper 1.20 to 26.4.1"></a>
+  <a href="docs/INSTALLATION.md#requirements"><img src="https://img.shields.io/badge/Java-17%2B-f89820&label=Java" alt="Java 17+"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/aloramiaa/PlayerManager-Free?style=flat-square&color=blue" alt="MIT License"></a>
 </p>
 
-<h3 align="center">Everything your Paper 26.3 server's players need handled — moderation, inventories,<br>stats, chat and console — in a single jar. No Node. No .dat edits. No telemetry.</h3>
+<h3 align="center">Everything your Paper server's players need handled — moderation, inventories,<br>stats, chat and console — in a single universal jar. No Node. No .dat edits. No telemetry.</h3>
 
 <p align="center">
   <a href="docs/INSTALLATION.md"><b>Install</b></a>&nbsp;&nbsp;·&nbsp;&nbsp;
@@ -37,7 +37,7 @@ It never touches `.dat` files either. Every change goes through the Paper API on
 ## Quick start
 
 1. Grab the jar from the [latest release](https://github.com/aloramiaa/PlayerManager-Free/releases) (or [build it](docs/BUILDING.md)).
-2. Put it in `plugins/` and start Paper **26.3** on **Java 25**. The first start writes `config.yml` and disables the plugin until you accept the [Minecraft EULA](https://aka.ms/MinecraftEULA) by setting `assets.accept-download: true` (the console prints the exact block to add).
+2. Put it in `plugins/` and start Paper — anything from **1.20 up to 26.4.1** works with the same jar. Use **Java 17** for 1.20/1.20.4, **Java 21** for 1.20.6 and 1.21.x, **Java 25** for 26.x. The first start writes `config.yml` and disables the plugin until you accept the [Minecraft EULA](https://aka.ms/MinecraftEULA) by setting `assets.accept-download: true` (the console prints the exact block to add).
 3. Restart Paper. On first start with the gate open the plugin downloads the official client jar (~40 MB) from Mojang and extracts item icons in the background; offline servers can pre-place `assets/clients/client-<version>.jar`.
 4. Open the URL the console prints, enter the one-time setup code, pick your owner account.
 
@@ -47,6 +47,17 @@ It never touches `.dat` files either. Every change goes through the Paper API on
 ```
 
 No default credentials exist, and the code dies the moment the owner account does. Full details in [Installation](docs/INSTALLATION.md).
+
+### Which versions work?
+
+| Paper line | Minecraft versions | Java |
+| --- | --- | --- |
+| 1.20.x | 1.20 / 1.20.1, 1.20.4 | 17 |
+| 1.20.6 | 1.20.6 | 21 |
+| 1.21.x | 1.21.1, 1.21.4, 1.21.11 | 21 |
+| 26.x | 26.3, 26.4.1 | 25 |
+
+One universal jar, compiled against the Paper 1.20 API with Java 17 bytecode, cross-version behaviour hidden behind a compat layer. Every release is boot-tested with the built-in self-test on a real server for each row above.
 
 ## What you get
 
@@ -63,7 +74,7 @@ No default credentials exist, and the code dies the moment the owner account doe
 - **Security page** — every live session at a glance (revoke the ones that aren't you) plus the failed sign-in tail. Owner-only.
 - **Command palette** — `Ctrl/Cmd+K` to jump anywhere or find a player instantly.
 - **Mobile** — bottom tab bar, card layouts, bottom-sheet dialogs. Built phone-first, not squeezed.
-- **Self-update** — checks GitHub Releases on startup, verifies the download, and installs the new jar for you (one restart to finish). `/playermanager update` checks on demand.
+- **Self-update** — checks GitHub Releases on startup, verifies the download against your server's version, and installs the new jar for you (one restart to finish). `/playermanager update` checks on demand.
 - **A console worth looking at** — ember-gradient wordmark, live panel URL and setup code, colored only in real terminals.
 
 A few screens:
@@ -83,7 +94,9 @@ The [panel tour](docs/PANEL-TOUR.md) walks through every screen with what to not
 
 ## Under the hood
 
-One plugin, one SQLite database (WAL, versioned migrations, serialized writer), one JDK `HttpServer` on virtual threads, and a plain-ES-module frontend packaged inside the jar — no build step, no CDN, no Node. Main-thread dispatch with hard 10-second timeouts so a stuck request never wedges the server. The Inter font and the 3D viewer (skinview3d/Three.js, MIT) are bundled; Minecraft item icons are not — the plugin extracts them at runtime from the official client jar after an explicit EULA gate, with no Mojang textures shipped in the repository or jar.
+One plugin, one SQLite database (WAL, versioned migrations, serialized writer), one JDK `HttpServer` off the main thread (virtual threads on Java 21+, daemon threads on Java 17), and a plain-ES-module frontend packaged inside the jar — no build step, no CDN, no Node. The same universal jar runs on every Paper from 1.20 to 26.4.1: it is compiled against the Paper 1.20 API with Java 17 bytecode, and every version-specific API difference (potion metadata, the max-health attribute, registry constants, profile bans, virtual threads, legacy vs. modern icon model layouts) lives behind a small compat layer that is exercised by a built-in self-test on a real server for each supported version before a release ships. Main-thread dispatch with hard 10-second timeouts so a stuck request never wedges the server. The Inter font and the 3D viewer (skinview3d/Three.js, MIT) are bundled; Minecraft item icons are not — the plugin extracts them at runtime from the official client jar for your server version after an explicit EULA gate, with no Mojang textures shipped in the repository or jar.
+
+The self-updater verifies every download *and* checks the release's embedded compatibility metadata against your running server version — an update that doesn't support your server is refused and the current jar stays.
 
 Details: [Building from source](docs/BUILDING.md) covers layout, tests and the local test server.
 
@@ -123,6 +136,7 @@ One-time setup code; PBKDF2 (600k iterations); hashed session tokens in `HttpOnl
 | `v1.2.1` | **Renderer polish** — HiDPI-sharp 3D model, soft ground shadow, offscreen render pausing |
 | `v1.3.0` | **Control & insight** — backup restore from the profile, scoped API tokens, owner security page (sessions + failed sign-ins), live activity feed, 30-day playtime chart, quick-fill reason chips, audit CSV/JSON export, chat history search, command palette, grouped permission picker, PWA install |
 | `v1.3.1` | **Runtime icons & EULA gate** — all Mojang texture assets removed from repo/jar; item icons extracted at runtime from the official client jar (verified download, atomic publish, offline jar escape hatch); hard `assets.accept-download` gate disables the plugin and web panel until accepted; server-driven item catalog (`GET /api/items`), pixelated 16×16 icons with placeholder fallback |
+| `v2.0.0` | **Universal cross-version jar** — one jar for Paper 1.20 → 26.4.1 (legacy-API baseline, compat layer for potions/attributes/registries/profile bans/threads); legacy + modern item icon extraction with tint approximations and special-model handling; Bukkit-command registration (no Brigadier); Java 17 bytecode; `compatibility.yml` embedded and enforced by the updater (refuses releases that don't support your server); boot-tested with the built-in self-test on every supported version |
 
 Ideas for what's next? [Open an issue](https://github.com/aloramiaa/PlayerManager-Free/issues).
 

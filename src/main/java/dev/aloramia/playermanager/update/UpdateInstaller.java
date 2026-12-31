@@ -1,11 +1,15 @@
 package dev.aloramia.playermanager.update;
 
+import dev.aloramia.playermanager.compat.ServerCompat;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
@@ -19,33 +23,141 @@ public final class UpdateInstaller {
     public record InstallResult(boolean installed, String detail) {
     }
 
+    /** Outcome of inspecting a candidate plugin jar before installing it. */
+    public enum VerificationStatus {
+        OK,
+        MISSING_FILE,
+        INVALID_ZIP,
+        MISSING_DESCRIPTOR,
+        VERSION_MISMATCH,
+        INVALID_COMPATIBILITY,
+        INCOMPATIBLE_SERVER
+    }
+
+    public record Verification(VerificationStatus status, String detail) {
+        public boolean ok() {
+            return status == VerificationStatus.OK;
+        }
+    }
+
     private UpdateInstaller() {
     }
 
     /**
-     * A downloaded update must be a readable zip that carries a
-     * {@code paper-plugin.yml} declaring exactly the expected version. That
-     * catches truncated downloads, HTML error pages and wrong artifacts
-     * before anything on disk is touched.
+     * Backwards-compatible boolean check without a server version. Prefer
+     * {@link #verifyPluginJar(Path, String, String)} so releases can be
+     * rejected for the running Minecraft version too.
      */
     public static boolean isVerifiedPluginJar(Path jar, String expectedVersion) {
+        return verifyPluginJar(jar, expectedVersion, null).ok();
+    }
+
+    public static boolean isVerifiedPluginJar(Path jar, String expectedVersion, String serverVersion) {
+        return verifyPluginJar(jar, expectedVersion, serverVersion).ok();
+    }
+
+    /**
+     * A downloaded update must be a readable zip carrying a Paper plugin
+     * descriptor declaring exactly the expected version. When the jar also
+     * embeds {@code compatibility.yml}, its Minecraft version range must
+     * contain the running server version.
+     */
+    public static Verification verifyPluginJar(Path jar, String expectedVersion, String serverVersion) {
         if (jar == null || !Files.isRegularFile(jar)) {
-            return false;
+            return new Verification(VerificationStatus.MISSING_FILE, "the plugin jar does not exist");
         }
         try (ZipFile zip = new ZipFile(jar.toFile())) {
-            ZipEntry entry = zip.getEntry("paper-plugin.yml");
-            if (entry == null) {
-                return false;
+            String descriptor = readEntry(zip, "paper-plugin.yml");
+            if (descriptor == null) {
+                descriptor = readEntry(zip, "plugin.yml");
             }
-            String content;
-            try (InputStream input = zip.getInputStream(entry)) {
-                content = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+            if (descriptor == null) {
+                return new Verification(VerificationStatus.MISSING_DESCRIPTOR,
+                        "missing paper-plugin.yml/plugin.yml");
             }
-            String needle = "version: '" + expectedVersion + "'";
-            return content.contains(needle) || content.contains("version: \"" + expectedVersion + "\"");
+            String declaredVersion = yamlValue(descriptor, "version");
+            if (declaredVersion == null || !declaredVersion.equals(expectedVersion)) {
+                return new Verification(VerificationStatus.VERSION_MISMATCH,
+                        "jar declares version " + (declaredVersion == null ? "unknown" : declaredVersion)
+                                + " but " + expectedVersion + " was expected");
+            }
+
+            String compatibility = readEntry(zip, "compatibility.yml");
+            if (compatibility == null) {
+                // Older releases did not embed compatibility metadata.
+                return new Verification(VerificationStatus.OK, "verified");
+            }
+            Map<String, String> metadata = parseCompatibility(compatibility);
+            String minServer = metadata.get("min-server");
+            String maxServer = metadata.get("max-server");
+            if (minServer == null || maxServer == null
+                    || ServerCompat.parseVersion(minServer).isEmpty()
+                    || ServerCompat.parseVersion(maxServer).isEmpty()
+                    || ServerCompat.compareVersions(minServer, maxServer) > 0) {
+                return new Verification(VerificationStatus.INVALID_COMPATIBILITY,
+                        "compatibility.yml has an invalid server range");
+            }
+            if (serverVersion != null && ServerCompat.parseVersion(serverVersion).size() > 0
+                    && !ServerCompat.isWithin(serverVersion, minServer, maxServer)) {
+                return new Verification(VerificationStatus.INCOMPATIBLE_SERVER,
+                        "release supports Minecraft " + minServer + "–" + maxServer
+                                + " but this server is " + serverVersion);
+            }
+            return new Verification(VerificationStatus.OK, "verified");
         } catch (IOException e) {
-            return false;
+            return new Verification(VerificationStatus.INVALID_ZIP,
+                    "not a readable plugin jar (" + (e.getMessage() == null
+                            ? e.getClass().getSimpleName() : e.getMessage()) + ")");
         }
+    }
+
+    private static String readEntry(ZipFile zip, String name) throws IOException {
+        ZipEntry entry = zip.getEntry(name);
+        if (entry == null) {
+            return null;
+        }
+        try (InputStream input = zip.getInputStream(entry)) {
+            return new String(input.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private static String yamlValue(String yaml, String key) {
+        if (yaml == null) {
+            return null;
+        }
+        String prefix = key + ":";
+        for (String rawLine : yaml.split("\\R")) {
+            String line = rawLine.trim();
+            if (!line.startsWith(prefix)) {
+                continue;
+            }
+            String value = line.substring(prefix.length()).trim();
+            if (value.isEmpty()) {
+                return null;
+            }
+            char first = value.charAt(0);
+            if ((first == '\'' || first == '"') && value.length() >= 2 && value.charAt(value.length() - 1) == first) {
+                value = value.substring(1, value.length() - 1);
+            } else {
+                int comment = value.indexOf(" #");
+                if (comment >= 0) {
+                    value = value.substring(0, comment).trim();
+                }
+            }
+            return value;
+        }
+        return null;
+    }
+
+    private static Map<String, String> parseCompatibility(String content) {
+        Map<String, String> out = new LinkedHashMap<>();
+        for (String key : new String[]{"min-server", "max-server", "min-java"}) {
+            String value = yamlValue(content, key);
+            if (value != null) {
+                out.put(key, value);
+            }
+        }
+        return out;
     }
 
     /**

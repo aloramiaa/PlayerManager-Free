@@ -2,6 +2,7 @@ package dev.aloramia.playermanager.assets;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import dev.aloramia.playermanager.compat.MathCompat;
 
 import java.awt.image.BufferedImage;
 
@@ -42,8 +43,8 @@ public final class TintResolver {
      * colormap is unavailable an approximate HSV colour is returned.
      */
     public static int grassColor(double temperature, double downfall, BufferedImage colormap) {
-        double t = Math.clamp(temperature, 0.0, 1.0);
-        double d = Math.clamp(downfall, 0.0, 1.0);
+        double t = MathCompat.clamp(temperature, 0.0, 1.0);
+        double d = MathCompat.clamp(downfall, 0.0, 1.0);
         if (colormap != null && colormap.getWidth() >= 256 && colormap.getHeight() >= 256) {
             double rain = d * t;
             int x = (int) ((1.0 - t) * 255.0);
@@ -134,7 +135,7 @@ public final class TintResolver {
     }
 
     private static int clampByte(float value) {
-        return Math.clamp(Math.round(value * 255.0F), 0, 255);
+        return MathCompat.clamp(Math.round(value * 255.0F), 0, 255);
     }
 
     private static String string(JsonObject object, String key, String fallback) {

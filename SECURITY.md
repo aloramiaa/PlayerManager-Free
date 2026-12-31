@@ -38,7 +38,7 @@ expose it:
 - **Panel accounts ≠ Minecraft accounts.** Access to the panel is a staff
   decision, enforced per endpoint on the server.
 
-## What's in place (1.3.1)
+## What's in place (v2.0.0)
 
 - One-time console setup code; no default credentials; the code dies after
   first use.

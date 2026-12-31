@@ -2,6 +2,8 @@ package dev.aloramia.playermanager.config;
 
 import org.bukkit.configuration.file.FileConfiguration;
 
+import dev.aloramia.playermanager.compat.MathCompat;
+
 import java.time.Duration;
 
 public record PluginConfig(
@@ -38,7 +40,7 @@ public record PluginConfig(
 
         int sessionHours = Math.max(1, config.getInt("web.session-hours", 12));
         int skinHours = Math.max(1, config.getInt("skins.cache-hours", 24));
-        int checkpoint = Math.clamp(config.getInt("playtime-checkpoint-seconds", 60), 10, 3600);
+        int checkpoint = MathCompat.clamp(config.getInt("playtime-checkpoint-seconds", 60), 10, 3600);
         String publicUrl = config.getString("web.public-url", "").trim();
         while (publicUrl.endsWith("/")) {
             publicUrl = publicUrl.substring(0, publicUrl.length() - 1);
@@ -46,7 +48,7 @@ public record PluginConfig(
 
         String discordWebhookUrl = config.getString("discord.webhook-url", "").trim();
         boolean discordEnabled = config.getBoolean("discord.enabled", false) && !discordWebhookUrl.isEmpty();
-        int chatLimit = Math.clamp(config.getInt("chat.log-limit", 200), 50, 1000);
+        int chatLimit = MathCompat.clamp(config.getInt("chat.log-limit", 200), 50, 1000);
         boolean consoleEnabled = config.getBoolean("console.enabled", true);
 
         String defaultApiUrl = "https://api.github.com/repos/aloramiaa/PlayerManager-Free/releases/latest";
@@ -55,7 +57,7 @@ public record PluginConfig(
             updatesApiUrl = defaultApiUrl;
         }
 
-        int backupRetention = Math.clamp(config.getInt("backups.retention-days", 30), 0, 365);
+        int backupRetention = MathCompat.clamp(config.getInt("backups.retention-days", 30), 0, 365);
         boolean assetsAcceptDownload = config.getBoolean("assets.accept-download", false);
 
         return new PluginConfig(

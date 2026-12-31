@@ -4,6 +4,8 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import dev.aloramia.playermanager.compat.MathCompat;
+import dev.aloramia.playermanager.compat.PotionCompat;
 
 import javax.imageio.ImageIO;
 import java.awt.Graphics2D;
@@ -42,8 +44,11 @@ public final class IconExtractor {
 
     private static final String ITEM_PREFIX = "assets/minecraft/items/";
     private static final String MODEL_PREFIX = "assets/minecraft/models/";
+    private static final String MODEL_ITEM_PREFIX = MODEL_PREFIX + "item/";
     private static final String TEXTURE_PREFIX = "assets/minecraft/textures/";
     private static final String GRASS_COLORMAP = "assets/minecraft/textures/colormap/grass.png";
+    private static final String FOLIAGE_COLORMAP = "assets/minecraft/textures/colormap/foliage.png";
+    private static final int LEATHER_COLOR = 0xFFA06540;
 
     private static final List<String> POTION_ITEMS = List.of(
             "potion", "splash_potion", "lingering_potion", "tipped_arrow");
@@ -80,7 +85,8 @@ public final class IconExtractor {
     private final Set<String> entries;
     private final Map<String, JsonObject> modelCache = new LinkedHashMap<>();
     private final Set<String> missingModels = new HashSet<>();
-    private BufferedImage grassColormap;
+    private final BufferedImage grassColormap;
+    private final BufferedImage foliageColormap;
 
     private IconExtractor(ZipFile zip) {
         this.zip = zip;
@@ -90,6 +96,7 @@ public final class IconExtractor {
             entries.add(enumeration.nextElement().getName());
         }
         this.grassColormap = loadRawImage(GRASS_COLORMAP);
+        this.foliageColormap = loadRawImage(FOLIAGE_COLORMAP);
     }
 
     public static Result extract(Path clientJar, Path outputDir, Map<String, Integer> potionColors) throws IOException {
@@ -108,6 +115,9 @@ public final class IconExtractor {
             }
         }
         itemEntries.sort(Comparator.naturalOrder());
+        if (itemEntries.isEmpty()) {
+            return runLegacy(outputDir, potionColors);
+        }
 
         Map<String, JsonObject> guiLeaves = new LinkedHashMap<>();
         for (String entry : itemEntries) {
@@ -270,6 +280,224 @@ public final class IconExtractor {
                     return resolved;
                 }
             }
+        }
+        return null;
+    }
+
+    // ------------------------------------------------------------------
+    // Legacy (1.20-1.21.3) item model support
+    // ------------------------------------------------------------------
+
+    private Result runLegacy(Path outputDir, Map<String, Integer> potionColors) throws IOException {
+        List<String> itemEntries = new ArrayList<>();
+        for (String entry : entries) {
+            if (entry.startsWith(MODEL_ITEM_PREFIX) && entry.endsWith(".json")) {
+                itemEntries.add(entry);
+            }
+        }
+        itemEntries.sort(Comparator.naturalOrder());
+
+        Map<String, String> written = new LinkedHashMap<>();
+        int fallbacks = 0;
+        List<String> itemIds = new ArrayList<>();
+        for (String entry : itemEntries) {
+            String itemId = entry.substring(MODEL_ITEM_PREFIX.length(), entry.length() - ".json".length());
+            if (!SAFE_NAME.matcher(itemId).matches()) {
+                continue;
+            }
+            itemIds.add(itemId);
+            BufferedImage icon = renderLegacyIcon(itemId, null, potionColors);
+            if (icon == null) {
+                icon = fallbackIcon(itemId);
+                fallbacks++;
+            }
+            String fileName = "minecraft__" + itemId + ".png";
+            writeIcon(outputDir, fileName, icon);
+            written.put(fileName, itemId);
+        }
+
+        int variants = 0;
+        if (!potionColors.isEmpty()) {
+            for (String base : POTION_ITEMS) {
+                if (!itemIds.contains(base)) {
+                    continue;
+                }
+                for (Map.Entry<String, Integer> potion : new TreeMap<>(potionColors).entrySet()) {
+                    String potionId = potion.getKey();
+                    if (potionId == null || !SAFE_NAME.matcher(potionId).matches()) {
+                        continue;
+                    }
+                    BufferedImage icon = renderLegacyIcon(base, potion.getValue(), potionColors);
+                    if (icon == null) {
+                        continue;
+                    }
+                    String fileName = "minecraft__" + base + "__" + potionId + ".png";
+                    writeIcon(outputDir, fileName, icon);
+                    written.put(fileName, base);
+                    variants++;
+                }
+            }
+        }
+
+        List<String> files = new ArrayList<>(written.keySet());
+        files.sort(Comparator.naturalOrder());
+        return new Result(itemIds.size(), itemIds.size(), variants, List.copyOf(files));
+    }
+
+    private BufferedImage renderLegacyIcon(String itemId, Integer potionOverride,
+                                           Map<String, Integer> potionColors) {
+        ResolvedModel model = resolveModel("item/" + itemId);
+        if (model != null) {
+            List<TintResolver.Tint> tints = legacyTints(itemId, model, potionColors, potionOverride);
+            BufferedImage icon = renderResolvedModel("item/" + itemId, model, tints);
+            if (icon != null) {
+                return icon;
+            }
+        }
+        return renderLegacySpecial(itemId);
+    }
+
+    private BufferedImage renderResolvedModel(String modelId, ResolvedModel model,
+                                              List<TintResolver.Tint> tints) {
+        if (model.elements() != null) {
+            BufferedImage block = renderBlock(model, tints, modelId);
+            if (block != null) {
+                return block;
+            }
+        }
+        BufferedImage layers = renderLayers(model.textures(), tints);
+        if (layers != null) {
+            return layers;
+        }
+        return renderTextureFallback(model.textures(), tints);
+    }
+
+    /**
+     * Legacy models carry no tint metadata, so infer the vanilla tint rules
+     * from the item identity and texture references. Unknown items simply
+     * render untinted, which matches their vanilla appearance for the large
+     * majority of items.
+     */
+    private List<TintResolver.Tint> legacyTints(String itemId, ResolvedModel model,
+                                                Map<String, Integer> potionColors,
+                                                Integer potionOverride) {
+        List<TintResolver.Tint> tints = new ArrayList<>();
+        if (POTION_ITEMS.contains(itemId)) {
+            int color = potionOverride != null ? potionOverride
+                    : potionColors.getOrDefault("water", PotionCompat.DEFAULT_WATER_COLOR);
+            tints.add(new TintResolver.Tint("minecraft:potion", 0xFF000000 | (color & 0xFFFFFF)));
+            return tints;
+        }
+        String id = itemId == null ? "" : itemId;
+        String textures = model.textures().isEmpty() ? "" : String.join(" ", model.textures().values())
+                .toLowerCase(java.util.Locale.ROOT);
+        if (id.startsWith("leather_")) {
+            tints.add(new TintResolver.Tint("minecraft:dye", LEATHER_COLOR));
+            return tints;
+        }
+        if (isFoliageItem(id, textures)) {
+            tints.add(new TintResolver.Tint("minecraft:foliage",
+                    grassColorWithMap(0.5, 1.0, foliageColormap)));
+            return tints;
+        }
+        if (isGrassItem(id, textures)) {
+            tints.add(new TintResolver.Tint("minecraft:grass",
+                    grassColorWithMap(0.5, 1.0, grassColormap)));
+            return tints;
+        }
+        return tints;
+    }
+
+    private static boolean isGrassItem(String id, String textures) {
+        return id.contains("grass") || id.contains("fern") || id.contains("lily_pad") || id.contains("moss")
+                || textures.contains("grass_block_top") || textures.contains("/grass")
+                || textures.contains("/tall_grass") || textures.contains("/fern");
+    }
+
+    private static boolean isFoliageItem(String id, String textures) {
+        return id.contains("leaves") || id.contains("vine") || id.contains("bush") || id.contains("berry")
+                || id.equals("lily_pad") == false && (textures.contains("foliage") || textures.contains("leaves"))
+                || textures.contains("azalea_leaves") || textures.contains("oak_leaves");
+    }
+
+    private static int grassColorWithMap(double temperature, double downfall, BufferedImage colormap) {
+        return TintResolver.grassColor(temperature, downfall, colormap);
+    }
+
+    private boolean isBuiltinEntityModel(String modelId) {
+        String current = normalize(modelId);
+        Set<String> seen = new HashSet<>();
+        while (current != null && seen.add(current)) {
+            if ("builtin/entity".equals(current)) {
+                return true;
+            }
+            JsonObject model = loadModel(current);
+            if (model == null) {
+                return false;
+            }
+            String parent = normalize(string(model, "parent", null));
+            if ("builtin/entity".equals(parent)) {
+                return true;
+            }
+            current = parent;
+        }
+        return false;
+    }
+
+    private BufferedImage renderLegacySpecial(String itemId) {
+        if (itemId.endsWith("_banner") || "banner".equals(itemId)) {
+            String color = "banner".equals(itemId)
+                    ? "light_gray"
+                    : itemId.substring(0, itemId.length() - "_banner".length());
+            return BANNER_COLORS.containsKey(color) ? renderBanner(color) : renderBanner("white");
+        }
+        if ("shield".equals(itemId)) {
+            return renderShield();
+        }
+        if ("chest".equals(itemId)) {
+            return renderChest("normal");
+        }
+        if ("trapped_chest".equals(itemId)) {
+            return renderChest("trapped");
+        }
+        if ("ender_chest".equals(itemId)) {
+            return renderChest("ender");
+        }
+        if ("shulker_box".equals(itemId)) {
+            return renderShulker("shulker");
+        }
+        if (itemId.endsWith("_shulker_box")) {
+            String color = itemId.substring(0, itemId.length() - "_shulker_box".length());
+            if (BANNER_COLORS.containsKey(color)) {
+                return renderShulker(color);
+            }
+        }
+        if ("player_head".equals(itemId) || "player_skull".equals(itemId)) {
+            return cropTexture("assets/minecraft/textures/entity/player/wide/steve.png", 8, 8, 16, 16);
+        }
+        if (itemId.endsWith("creeper_head") || itemId.endsWith("creeper_skull")) {
+            return renderHead("creeper");
+        }
+        if (itemId.endsWith("zombie_head") || itemId.endsWith("zombie_skull")) {
+            return renderHead("zombie");
+        }
+        if (itemId.endsWith("skeleton_skull") || itemId.endsWith("skeleton_head")) {
+            return renderHead("skeleton");
+        }
+        if (itemId.endsWith("wither_skeleton_skull") || itemId.endsWith("wither_skeleton_head")) {
+            return renderHead("wither_skeleton");
+        }
+        if ("piglin_head".equals(itemId)) {
+            return renderHead("piglin");
+        }
+        if ("dragon_head".equals(itemId) || "dragon_skull".equals(itemId)) {
+            return renderHead("dragon");
+        }
+        if ("conduit".equals(itemId)) {
+            return loadIconTexture("assets/minecraft/textures/block/conduit.png");
+        }
+        if ("decorated_pot".equals(itemId)) {
+            return loadIconTexture("assets/minecraft/textures/entity/decorated_pot/decorated_pot_side.png");
         }
         return null;
     }
@@ -506,8 +734,9 @@ public final class IconExtractor {
         // at UV (0,0), so the +Z face occupies UV (1,1)-(21,41). The texture
         // holds the whole UV unwrap plus pole/bar islands; only the cloth face
         // is useful as a flat inventory icon.
-        BufferedImage cloth = cropRaw("assets/minecraft/textures/entity/banner/banner_base.png",
-                1, 1, 21, 41);
+        BufferedImage cloth = cropRawAny(new String[]{
+                "assets/minecraft/textures/entity/banner/banner_base.png",
+                "assets/minecraft/textures/entity/banner_base.png"}, 1, 1, 21, 41);
         if (cloth == null) {
             return null;
         }
@@ -572,8 +801,9 @@ public final class IconExtractor {
         // Front face of the shield plate (12 x 22 x 1 at UV 0,0): UV (1,1)-(13,23)
         // in shield_base.png, which carries the wooden face and metal rim.
         // base.png is only the pattern canvas overlay, not a complete shield.
-        BufferedImage face = cropRaw("assets/minecraft/textures/entity/shield/shield_base.png",
-                1, 1, 13, 23);
+        BufferedImage face = cropRawAny(new String[]{
+                "assets/minecraft/textures/entity/shield/shield_base.png",
+                "assets/minecraft/textures/entity/shield_base.png"}, 1, 1, 13, 23);
         if (face == null) {
             return null;
         }
@@ -631,10 +861,10 @@ public final class IconExtractor {
         if (raw == null) {
             return null;
         }
-        int x = Math.clamp(x0, 0, raw.getWidth());
-        int y = Math.clamp(y0, 0, raw.getHeight());
-        int right = Math.clamp(x1, x, raw.getWidth());
-        int bottom = Math.clamp(y1, y, raw.getHeight());
+        int x = MathCompat.clamp(x0, 0, raw.getWidth());
+        int y = MathCompat.clamp(y0, 0, raw.getHeight());
+        int right = MathCompat.clamp(x1, x, raw.getWidth());
+        int bottom = MathCompat.clamp(y1, y, raw.getHeight());
         if (right <= x || bottom <= y) {
             return null;
         }
@@ -646,6 +876,16 @@ public final class IconExtractor {
             graphics.dispose();
         }
         return copy;
+    }
+
+    private BufferedImage cropRawAny(String[] paths, int x0, int y0, int x1, int y1) {
+        for (String path : paths) {
+            BufferedImage image = cropRaw(path, x0, y0, x1, y1);
+            if (image != null) {
+                return image;
+            }
+        }
+        return null;
     }
 
     private BufferedImage cropTexture(String path, int x0, int y0, int x1, int y1) {

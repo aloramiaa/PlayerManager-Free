@@ -33,7 +33,7 @@ On first start with the gate open, the plugin downloads the client jar (~40 MB) 
 No. SQLite runs in WAL mode with a single serialized writer, status snapshots
 are captured once per second on the main thread, playtime checkpoints and
 inventory/stats snapshots happen every 60 seconds (configurable), and all web
-work runs on virtual threads off the main thread. Player actions dispatch to
+work runs off the main thread (virtual threads on Java 21+, daemon threads on Java 17). Player actions dispatch to
 the main thread with a 10-second timeout so a stuck request can't wedge the
 server.
 
@@ -140,5 +140,8 @@ to Paper's native ban lists, so vanilla `/ban` and the panel see the same
 bans.
 
 **What Java and Paper versions?**
-Java 25, Paper 26.3 (tested on build 278-stable). Older Paper versions won't
-load the plugin — the API surface it uses is current-generation.
+Java 17+, Paper 1.20 through 26.4.1 — one universal jar for every supported
+release. Java 17 runs 1.20–1.20.4, Java 21 runs 1.20.6 and 1.21.x, Java 25
+runs 26.x. Every release is boot-tested with the built-in self-test on real
+servers across that whole matrix (1.20.1, 1.20.4, 1.20.6, 1.21.1, 1.21.4,
+1.21.11, 26.3, 26.4.1).

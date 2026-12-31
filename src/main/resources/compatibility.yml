@@ -1,0 +1,5 @@
+# Generated compatibility metadata used by the updater to reject jars that
+# do not support the running server version.
+min-server: '${supportedServerMin}'
+max-server: '${supportedServerMax}'
+min-java: '${minJava}'

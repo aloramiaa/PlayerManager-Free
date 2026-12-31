@@ -2,7 +2,10 @@
 
 ## Requirements
 
-- **Java 25** (the Gradle wrapper downloads Gradle 9.x and everything else)
+- **Java 17 or newer** — the Gradle wrapper (which downloads Gradle 9.x) runs
+  on Java 17+, and the plugin is compiled to Java 17 bytecode so the same
+  jar loads on Java 17, 21 and 25. A newer JDK (21/25) is required to *run*
+  newer Paper versions, not to build.
 - Git, for the source
 
 ## Commands
@@ -23,9 +26,12 @@ runtime from the official client jar (see [Item icons and the EULA](INSTALLATION
 ```text
 src/main/java/dev/aloramia/playermanager/
 ├── PlayerManagerPlugin.java   lifecycle, wiring, schedulers, commands
+├── SelfTest.java              built-in cross-version self-test (-Dplayermanager.selftest=true)
 ├── actions/                   action rules, service, pending queue, backups, join listener
 ├── assets/                    runtime icon extraction, client jar download, tints, icon catalog
 ├── auth/                      accounts, PBKDF2, sessions, setup codes, rate limiting, staff
+├── commands/                  Bukkit Command implementations (/playermanager, /report)
+├── compat/                    cross-version layer: server version, attributes, potions, registries, threads
 ├── config/                    config.yml parsing + validation
 ├── db/                        SQLite (WAL), serialized access, versioned migrations
 ├── inventory/                 rules, service, snapshots, item codec
@@ -43,7 +49,9 @@ src/main/resources/
 │                              vendored skinview3d/Three.js (MIT, notices included), favicon
 ├── db/migrations/             V1..V7 SQL migrations
 ├── config.yml                 defaults, written on first start
-└── paper-plugin.yml           plugin metadata
+├── paper-plugin.yml           plugin metadata (Paper native descriptor)
+├── plugin.yml                 metadata mirror for descriptor verification by the updater
+└── compatibility.yml          generated: supported server range + minimum Java (updater gate)
 
 scripts/test-server.sh         local Paper test server helper
 ```
@@ -52,12 +60,25 @@ scripts/test-server.sh         local Paper test server helper
 
 `./gradlew test` runs the JUnit 5 suite — hashing, sessions, setup codes,
 rate limiting, migrations, skin URL validation, icon extraction (models,
-tints, special models, potion variants), asset download/verification/index
-reuse, icon route containment, config defaults, moderation rules, action
-rules/queue/backups, inventory rules/snapshots, stats rules/snapshots, chat
-retention and sanitizing, staff protection, permissions. The suite is
-designed to run without a server: pure rules, in-memory HTTP fixtures and
-real temp-file SQLite databases.
+tints, special models, potion variants, legacy and modern client layouts),
+asset download/verification/index reuse, icon route containment, config
+defaults, moderation rules, action rules/queue/backups, inventory
+rules/snapshots, stats rules/snapshots, chat retention and sanitizing, staff
+protection, permissions. The suite is designed to run without a server:
+pure rules, in-memory HTTP fixtures and real temp-file SQLite databases.
+
+For real-server verification the plugin carries a **built-in self-test**
+(`SelfTest.java`). Boot a Paper server with
+`-Dplayermanager.selftest=true` and the plugin exercises the version-
+sensitive surfaces against the live server — potion metadata and variants,
+armor trims, shulker contents, name/lore round-trips, enchantments,
+damage/unbreakable, encode/decode serialization, registries, the max-health
+attribute, command registration and the compat executors — then logs one
+`[SelfTest] PASS/FAIL` line per check and a final
+`[SelfTest] SELF-TEST PASSED|FAILED` summary. Every v2 release is validated
+this way on real Paper servers across the full support matrix before tagging:
+1.20.1, 1.20.4 (Java 17), 1.20.6, 1.21.1, 1.21.4, 1.21.11 (Java 21), 26.3
+and 26.4.1 (Java 25).
 
 ## Local test server
 
@@ -68,7 +89,9 @@ scripts/test-server.sh run       # prepare, then start in the foreground
 
 Defaults: panel `http://127.0.0.1:18080`, game port `25575`, 1536M heap.
 Override with `PANEL_PORT`, `GAME_PORT`, `MEMORY`. Offline mode, flat world,
-disposable — everything lives in the git-ignored `.server/` directory.
+disposable — everything lives in the git-ignored `.server/` directory. The
+helper pins Paper 26.3; the cross-version matrix above is done with the same
+recipe pointed at each Paper line from the Fill API.
 
 The generated disposable config sets `assets.accept-download: true` (like the
 test server's `eula=true`) so runtime icons work out of the box. Set

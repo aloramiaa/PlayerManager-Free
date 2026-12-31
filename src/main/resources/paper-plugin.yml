@@ -1,7 +1,7 @@
 name: PlayerManager-Free
 version: '${version}'
 main: dev.aloramia.playermanager.PlayerManagerPlugin
-api-version: '26.3'
+api-version: '1.20'
 authors:
   - aloramia
 description: Player management panel for Paper servers.

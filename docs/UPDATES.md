@@ -1,7 +1,8 @@
 # Self-update & the console
 
 Two quality-of-life systems: the plugin keeps itself up to date, and the
-console finally looks like it.
+console finally looks like it. The same jar works on every supported server,
+and the updater knows your server's version.
 
 ## Auto-update
 
@@ -19,14 +20,15 @@ The flow, step by step:
 2. **Compare** — semantic-ish version comparison (`1.2.0` beats `1.1.9`;
    missing components count as zero; pre-release suffixes order below the
    plain release). Equal or older? Nothing happens, you get
-   `Up to date — v1.3.1 is the latest release.`
+   `Up to date — v2.0.0 is the latest release.`
 3. **Download** — the asset is fetched to
    `plugins/PlayerManager-Free/updates/incoming-<version>.tmp` with a 32 MB
    safety cap.
-4. **Verify** — the file must be a readable zip whose `paper-plugin.yml`
-   declares *exactly* the expected version. Truncated downloads, HTML error
-   pages and wrong artifacts all fail here — before anything on disk is
-   touched.
+4. **Verify** — the file must be a readable zip whose `paper-plugin.yml` (or
+   `plugin.yml`) declares *exactly* the expected version, and whose embedded
+   `compatibility.yml` must cover your server version. Truncated downloads,
+   HTML error pages, wrong artifacts and releases that don't support your
+   server all fail here — before anything on disk is touched.
 5. **Stage** — verified jars move to `updates/staged-<version>.jar`.
 6. **Install** — the running jar is kept as `<name>.jar.bak` and the staged
    jar moves into `plugins/PlayerManager-Free-<version>.jar`. If the platform
@@ -35,7 +37,7 @@ The flow, step by step:
    loadable jar on disk — the update can never brick the plugin.
 
 After a successful install the console says
-`v1.3.1 installed on disk — restart the server to run it.` Restart whenever
+`v2.0.0 installed on disk — restart the server to run it.` Restart whenever
 it suits you.
 
 ### Commands
@@ -66,17 +68,22 @@ updates:
 
 ### Compatibility note
 
-Releases of this plugin target **Paper 26.3**, and the updater uses GitHub's
-latest *stable* release — so you always get the newest version built for the
-same generation the plugin targets. If a future release ever changes the
-target Minecraft version, it will be flagged in the release notes; pin with
-`auto-install: false` until you've read it.
+Releases of this plugin are **universal jars**: every v2.x release supports
+Paper 1.20 through 26.4.1, embeds the matching Java 17 bytecode, and carries
+an embedded `compatibility.yml`. The updater checks that metadata against
+your running server version before installing — if a future release ever
+drops support for your server version, the update is rejected, the current
+jar is kept, and the console says so. Staged leftovers are re-validated on
+every startup and shutdown the same way.
 
-**Upgrading to v1.3.1 or later with auto-install enabled:** v1.3.1 moves
-Minecraft item icons to runtime extraction behind the hard
-`assets.accept-download` EULA gate. Your existing `config.yml` has no
-`assets:` section, so on the first start of the new version the plugin will
-disable itself (and the web panel will not start) until you add:
+In other words: installing an update can never swap in a jar that doesn't
+support your server. You still always get the latest release (the updater
+uses GitHub's latest *stable* release), it just has to be compatible first.
+
+**Upgrading from before v1.3.1:** v1.3.1 moved Minecraft item icons to
+runtime extraction behind the hard `assets.accept-download` EULA gate. If
+your `config.yml` has no `assets:` section, the plugin disables itself (and
+the web panel does not start) until you add:
 
 ```yaml
 assets:
@@ -84,15 +91,14 @@ assets:
 ```
 
 and restart. The console prints the same instructions. This is intentional —
-nothing else runs while the gate is closed. If you manage many servers and
-want to edit configs first, set `auto-install: false` before v1.3.1 ships.
-The installer itself still verifies the jar and never bricks the plugin; the
-gate only gates runtime startup after the new jar is installed.
+nothing else runs while the gate is closed.
 
 ### What the updater will never do
 
 - Run anything from the downloaded jar before you restart.
 - Install over a failed verification.
+- Install a release whose compatibility metadata doesn't cover your server
+  version — the current jar stays.
 - Delete the previous jar without keeping it as `.bak`.
 - Phase home, phone a license server, or track anything. The updater's only
   network calls are the release check and the jar download you configured.
@@ -112,7 +118,7 @@ version, panel URL and (on first run) the one-time setup code:
 |_| |_\__,_|\_, \___|_| |_|  |_\__,_|_||_\__,_\__, \___|_|
             |__/                              |___/
 
-  PlayerManager-Free  v1.3.1  ·  by aloramia  ·  Paper 26.3
+  PlayerManager-Free  v2.0.0  ·  by aloramia  ·  Paper 26.3
   Panel:  http://localhost:8080
   Setup code:  XXXXX-XXXXX
 ```

@@ -71,9 +71,9 @@ and publishes them with an index. The web server starts immediately while
 extraction runs in the background; missing icons show a placeholder until it
 finishes. No textures are redistributed in the plugin jar.
 
-Offline server? Drop the official client jar at
+Offline server? Drop the official client jar for your server version at
 `plugins/PlayerManager-Free/assets/clients/client-<version>.jar` (for example
-`client-26.3.jar`) before starting. `accept-download: true` is still required.
+`client-1.21.4.jar`) before starting. `accept-download: true` is still required.
 Extraction failures are logged with the hosts to allow and a retry hint; the
 panel keeps running with placeholder icons. If a download fails, delete the
 partial `.jar.tmp-*` file or just restart and retry.

@@ -1,6 +1,8 @@
 package dev.aloramia.playermanager.update;
 
 import dev.aloramia.playermanager.PlayerManagerPlugin;
+import dev.aloramia.playermanager.compat.ServerCompat;
+import dev.aloramia.playermanager.compat.ThreadCompat;
 import dev.aloramia.playermanager.config.PluginConfig;
 import dev.aloramia.playermanager.console.ConsoleBranding;
 
@@ -51,8 +53,7 @@ public final class UpdateService {
                 .connectTimeout(Duration.ofSeconds(6))
                 .followRedirects(HttpClient.Redirect.NORMAL)
                 .build();
-        this.executor = Executors.newSingleThreadExecutor(
-                Thread.ofVirtual().name("PlayerManager-Free-Update-", 0).factory());
+        this.executor = ThreadCompat.newSingleThreadExecutor("PlayerManager-Free-Update-");
     }
 
     /** Kicks off the startup check. No-op when updates are disabled. */
@@ -102,7 +103,7 @@ public final class UpdateService {
                 return;
             }
             UpdateRules.Release release = found.get();
-            String current = plugin.getPluginMeta().getVersion();
+            String current = plugin.getDescription().getVersion();
             if (!UpdateRules.isNewer(release.version(), current)) {
                 announce(reporter, "Up to date — v" + current + " is the latest release.");
                 return;
@@ -150,9 +151,17 @@ public final class UpdateService {
 
             temp = updatesDir.resolve("incoming-" + release.version() + ".tmp");
             Files.write(temp, body);
-            if (!UpdateInstaller.isVerifiedPluginJar(temp, release.version())) {
+            UpdateInstaller.Verification verification = UpdateInstaller.verifyPluginJar(
+                    temp, release.version(), ServerCompat.minecraftVersion());
+            if (!verification.ok()) {
                 Files.deleteIfExists(temp);
-                fail(reporter, "The downloaded jar failed verification (not a matching Paper plugin jar).");
+                if (verification.status() == UpdateInstaller.VerificationStatus.INCOMPATIBLE_SERVER) {
+                    fail(reporter, "Release v" + release.version()
+                            + " is not compatible with this server (" + verification.detail()
+                            + ") — keeping the current jar.");
+                } else {
+                    fail(reporter, "The downloaded jar failed verification (" + verification.detail() + ").");
+                }
                 return;
             }
             Path staged = updatesDir.resolve("staged-" + release.version() + ".jar");
@@ -209,7 +218,14 @@ public final class UpdateService {
                 return;
             }
             String version = versionFromStagedName(staged.get());
-            if (version == null || !UpdateRules.isNewer(version, plugin.getPluginMeta().getVersion())) {
+            if (version == null || !UpdateRules.isNewer(version, plugin.getDescription().getVersion())) {
+                return;
+            }
+            UpdateInstaller.Verification verification = UpdateInstaller.verifyPluginJar(
+                    staged.get(), version, ServerCompat.minecraftVersion());
+            if (!verification.ok()) {
+                logger.warning(ConsoleBranding.warning("Skipped staged update v" + version + ": "
+                        + verification.detail() + "."));
                 return;
             }
             if (currentJar == null) {
@@ -241,7 +257,14 @@ public final class UpdateService {
                 return;
             }
             String version = versionFromStagedName(staged.get());
-            if (version == null || !UpdateRules.isNewer(version, plugin.getPluginMeta().getVersion())) {
+            if (version == null || !UpdateRules.isNewer(version, plugin.getDescription().getVersion())) {
+                return;
+            }
+            UpdateInstaller.Verification verification = UpdateInstaller.verifyPluginJar(
+                    staged.get(), version, ServerCompat.minecraftVersion());
+            if (!verification.ok()) {
+                logger.warning("PlayerManager-Free: staged update v" + version + " was skipped ("
+                        + verification.detail() + ").");
                 return;
             }
             if (currentJar == null) {

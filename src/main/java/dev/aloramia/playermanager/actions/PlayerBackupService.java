@@ -1,13 +1,12 @@
 package dev.aloramia.playermanager.actions;
 
 import com.google.gson.GsonBuilder;
+import dev.aloramia.playermanager.compat.AttributeCompat;
 import dev.aloramia.playermanager.db.Database;
 import dev.aloramia.playermanager.stats.StatsReader;
 import dev.aloramia.playermanager.stats.StatsSnapshot;
 import dev.aloramia.playermanager.web.ApiException;
 import org.bukkit.Location;
-import org.bukkit.attribute.Attribute;
-import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffect;
@@ -266,10 +265,9 @@ public final class PlayerBackupService {
         position.put("pitch", location.getPitch());
         snapshot.put("location", position);
 
-        AttributeInstance maxHealthAttribute = player.getAttribute(Attribute.MAX_HEALTH);
         Map<String, Object> vitals = new LinkedHashMap<>();
         vitals.put("health", player.getHealth());
-        vitals.put("maxHealth", maxHealthAttribute == null ? 20.0 : maxHealthAttribute.getValue());
+        vitals.put("maxHealth", AttributeCompat.maxHealth(player, 20.0));
         vitals.put("food", player.getFoodLevel());
         vitals.put("saturation", player.getSaturation());
         vitals.put("exhaustion", player.getExhaustion());

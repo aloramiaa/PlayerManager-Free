@@ -1,6 +1,5 @@
 package dev.aloramia.playermanager;
 
-import com.mojang.brigadier.tree.LiteralCommandNode;
 import dev.aloramia.playermanager.actions.ActionListener;
 import dev.aloramia.playermanager.assets.AssetService;
 import dev.aloramia.playermanager.assets.IconCatalog;
@@ -13,6 +12,9 @@ import dev.aloramia.playermanager.auth.ApiTokenService;
 import dev.aloramia.playermanager.auth.AuthService;
 import dev.aloramia.playermanager.auth.SetupService;
 import dev.aloramia.playermanager.auth.StaffService;
+import dev.aloramia.playermanager.commands.PanelCommand;
+import dev.aloramia.playermanager.commands.ReportCommand;
+import dev.aloramia.playermanager.compat.ServerCompat;
 import dev.aloramia.playermanager.config.PluginConfig;
 import dev.aloramia.playermanager.db.Database;
 import dev.aloramia.playermanager.inventory.InventoryService;
@@ -47,14 +49,6 @@ import dev.aloramia.playermanager.web.LiveRoutes;
 import dev.aloramia.playermanager.web.ReportRoutes;
 import dev.aloramia.playermanager.web.TokenRoutes;
 import dev.aloramia.playermanager.web.WebServer;
-import io.papermc.paper.command.brigadier.CommandSourceStack;
-import io.papermc.paper.command.brigadier.Commands;
-import io.papermc.paper.command.brigadier.argument.ArgumentTypes;
-import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
-import org.bukkit.command.CommandSender;
-import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
@@ -139,7 +133,7 @@ public final class PlayerManagerPlugin extends JavaPlugin {
                 pluginConfig.skinsEnabled(),
                 getServer().getOnlineMode(),
                 pluginConfig.skinCacheDuration(),
-                getPluginMeta().getVersion(),
+                getDescription().getVersion(),
                 getLogger());
 
         punishmentService = new PunishmentService(database);
@@ -187,7 +181,7 @@ public final class PlayerManagerPlugin extends JavaPlugin {
         new ReportRoutes(reportService).register(router);
         new LiveRoutes(chatService, this, pluginConfig).register(router);
 
-        assetService = new AssetService(getDataFolder().toPath(), getServer().getMinecraftVersion(),
+        assetService = new AssetService(getDataFolder().toPath(), ServerCompat.minecraftVersion(),
                 PotionColors.capture(), getLogger());
         webServer = new WebServer(pluginConfig.bindAddress(), pluginConfig.port(), router,
                 assetService.iconsDir(), getLogger());
@@ -214,6 +208,9 @@ public final class PlayerManagerPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new StatsListener(this, statsService), this);
         getServer().getPluginManager().registerEvents(chatService, this);
         registerCommands();
+        if (Boolean.getBoolean("playermanager.selftest")) {
+            new SelfTest().run(this);
+        }
         maintenanceTask = getServer().getScheduler().runTaskTimerAsynchronously(this, apiRoutes::prune, 20L * 60, 20L * 600);
         printStartupBanner();
         // Let the banner finish before update chatter, so startup output stays tidy.
@@ -233,7 +230,7 @@ public final class PlayerManagerPlugin extends JavaPlugin {
                 + "defaults to false. Add the two lines above and restart the server.");
         getLogger().warning("The web panel did not start and no other PlayerManager-Free services are running.");
         getLogger().warning("Offline server? You can place the client jar at plugins/PlayerManager-Free/assets/clients/"
-                + "client-" + getServer().getMinecraftVersion() + ".jar (accept-download: true is still required).");
+                + "client-" + ServerCompat.minecraftVersion() + ".jar (accept-download: true is still required).");
     }
 
     @Override
@@ -280,84 +277,18 @@ public final class PlayerManagerPlugin extends JavaPlugin {
     }
 
     private void registerCommands() {
-        getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> {
-            LiteralCommandNode<CommandSourceStack> node = Commands.literal("playermanager")
-                    .requires(source -> source.getSender().hasPermission("playermanager.admin"))
-                    .executes(context -> {
-                        CommandSender sender = context.getSource().getSender();
-                        sender.sendMessage(Component.text("PlayerManager-Free panel: ", NamedTextColor.GRAY)
-                                .append(Component.text(panelUrl(), NamedTextColor.AQUA)));
-                        sender.sendMessage(Component.text("Use /playermanager code from the console to show the setup code.",
-                                NamedTextColor.GRAY));
-                        sender.sendMessage(Component.text("Use /playermanager update to check for a new version.",
-                                NamedTextColor.GRAY));
-                        return 1;
-                    })
-                    .then(Commands.literal("code").executes(context -> {
-                        CommandSender sender = context.getSource().getSender();
-                        if (!(sender instanceof ConsoleCommandSender)) {
-                            sender.sendMessage(Component.text("Run /playermanager code from the server console.", NamedTextColor.RED));
-                            return 0;
-                        }
-                        String code = setupService.prepareCode();
-                        if (code == null) {
-                            sender.sendMessage(Component.text("The panel is already set up. No setup code is needed.", NamedTextColor.GRAY));
-                            return 0;
-                        }
-                        sender.sendMessage(Component.text("Panel setup code: ", NamedTextColor.GRAY)
-                                .append(Component.text(code, NamedTextColor.GREEN)));
-                        return 1;
-                    }))
-                    .then(Commands.literal("update").executes(context -> {
-                        CommandSender sender = context.getSource().getSender();
-                        sender.sendMessage(Component.text("Checking for updates…", NamedTextColor.GRAY));
-                        updateService.check(message ->
-                                sender.sendMessage(Component.text(message, NamedTextColor.GRAY)));
-                        return 1;
-                    }))
-                    .build();
-
-            LiteralCommandNode<CommandSourceStack> reportNode = Commands.literal("report")
-                    .requires(source -> source.getSender().hasPermission("playermanager.report"))
-                    .then(Commands.argument("player", io.papermc.paper.command.brigadier.argument.ArgumentTypes.player())
-                            .then(Commands.argument("reason", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
-                                    .executes(context -> {
-                                        CommandSender sender = context.getSource().getSender();
-                                        if (!(sender instanceof org.bukkit.entity.Player player)) {
-                                            sender.sendMessage(Component.text("Only players can use /report.", NamedTextColor.RED));
-                                            return 0;
-                                        }
-                                        org.bukkit.entity.Player target = context.getArgument("player", org.bukkit.entity.Player.class);
-                                        String reason = com.mojang.brigadier.arguments.StringArgumentType.getString(context, "reason");
-
-                                        try {
-                                            reportService.createReport(
-                                                    player.getUniqueId().toString(),
-                                                    player.getName(),
-                                                    target.getUniqueId().toString(),
-                                                    target.getName(),
-                                                    reason
-                                            );
-                                            player.sendMessage(Component.text("Report filed against " + target.getName() + ". Thank you.", NamedTextColor.GREEN));
-                                        } catch (IllegalArgumentException e) {
-                                            player.sendMessage(Component.text(e.getMessage(), NamedTextColor.RED));
-                                        }
-                                        return 1;
-                                    }))
-                            .build())
-                    .build();
-
-            event.registrar().register(node, "PlayerManager-Free panel commands");
-            event.registrar().register(reportNode, "Report a player");
-        });
+        getServer().getCommandMap().register("playermanager",
+                new PanelCommand(this, setupService, updateService));
+        getServer().getCommandMap().register("playermanager",
+                new ReportCommand(reportService));
     }
 
     private void printStartupBanner() {
         String setupCode = setupService.prepareCode();
         List<String> lines = new java.util.ArrayList<>(ConsoleBranding.banner(
-                getPluginMeta().getVersion(),
+                getDescription().getVersion(),
                 panelUrl(),
-                getServer().getMinecraftVersion(),
+                ServerCompat.minecraftVersion(),
                 setupCode));
         if (setupCode != null) {
             lines.add(ConsoleBranding.notice("Open the panel and enter this code to create the owner account."));
@@ -381,7 +312,7 @@ public final class PlayerManagerPlugin extends JavaPlugin {
         lines.forEach(getLogger()::info);
     }
 
-    private String panelUrl() {
+    public String panelUrl() {
         if (!pluginConfig.publicUrl().isEmpty()) {
             return pluginConfig.publicUrl();
         }

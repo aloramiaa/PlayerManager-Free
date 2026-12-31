@@ -37,7 +37,7 @@ Public. Current session state:
 ```json
 {
   "setupRequired": false,
-  "version": "1.3.1",
+  "version": "2.0.0",
   "authenticated": true,
   "account": {
     "id": 1,
@@ -89,7 +89,7 @@ the owner account.
   "serverName": "Paper", "minecraftVersion": "26.3", "version": "26.3-278-…",
   "bukkitVersion": "…", "motd": "…", "onlineMode": false, "whitelist": false,
   "onlinePlayers": 1, "maxPlayers": 20, "peakPlayers": 13, "tps": 20.0,
-  "uptimeSeconds": 1234, "pluginVersion": "1.3.1", "timestamp": 1798472429000
+  "uptimeSeconds": 1234, "pluginVersion": "2.0.0", "timestamp": 1798472429000
 }
 ```
 

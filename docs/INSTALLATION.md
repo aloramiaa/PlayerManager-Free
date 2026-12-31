@@ -4,9 +4,22 @@
 
 | | |
 | --- | --- |
-| Server software | **Paper 26.3** — built and tested against `26.3.build.278-stable` |
-| Java | **25** |
+| Server software | **Paper**, any release from **1.20 up to 26.4.1** |
+| Java | **17+** — 17 for 1.20/1.20.4, 21 for 1.20.6 and 1.21.x, 25 for 26.x |
 | A free TCP port | `8080` by default; change it in [config.yml](CONFIGURATION.md) |
+
+PlayerManager-Free v2 is a single universal jar — one artifact for every
+supported server. It is compiled against the Paper 1.20 API with Java 17
+bytecode and hides every version-specific API difference behind a tested
+compatibility layer. The full matrix below is boot-tested with the built-in
+self-test on real servers:
+
+| Paper line | Minecraft versions | Java |
+| --- | --- | --- |
+| 1.20.x | 1.20 / 1.20.1, 1.20.4 | 17 |
+| 1.20.6 | 1.20.6 | 21 |
+| 1.21.x | 1.21.1, 1.21.4, 1.21.11 | 21 |
+| 26.x | 26.3, 26.4.1 | 25 |
 
 SQLite, Gson, the 3D viewer, the web panel and its font are packaged inside
 the jar. Minecraft item icons are **not** bundled: they are extracted at
@@ -40,7 +53,7 @@ can provide the client jar yourself. See [Item icons and the EULA](#item-icons-a
    |_| |_\__,_|\_, \___|_| |_|  |_\__,_|_||_\__,_\__, \___|_|
                |__/                              |___/
 
-     PlayerManager-Free  v1.3.1  ·  by aloramia  ·  Paper 26.3
+     PlayerManager-Free  v2.0.0  ·  by aloramia  ·  Paper 26.3
      Panel:  http://localhost:8080
      Setup code:  XXXXX-XXXXX
    ```
@@ -128,6 +141,13 @@ This applies to the self-updater too: if your server auto-installs v1.3.1+
 and restarts, the plugin stays disabled with console guidance until you add
 the setting. Set `updates.auto-install: false` beforehand if you want to
 control when the upgrade lands.
+
+**Upgrading to v2.0.0:** no new config keys and no server-version action —
+v2 is a single universal jar for Paper 1.20 through 26.4.1, so the same jar
+works on every supported server. The updater now also reads compatibility
+metadata embedded in each release and refuses (keeping the current jar) if an
+update does not support your server version. Migrations are forward-only, as
+always.
 
 Downgrading is not supported past minor versions: migrations are forward-only.
 

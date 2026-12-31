@@ -1,6 +1,7 @@
 package dev.aloramia.playermanager.player;
 
 import dev.aloramia.playermanager.PlayerManagerPlugin;
+import dev.aloramia.playermanager.compat.ThreadCompat;
 import dev.aloramia.playermanager.db.Database;
 import dev.aloramia.playermanager.db.DatabaseException;
 import org.bukkit.Bukkit;
@@ -26,7 +27,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
@@ -91,8 +91,7 @@ public final class PlayerDirectory {
         this.database = database;
         this.logger = plugin.getLogger();
         this.checkpointSeconds = checkpointSeconds;
-        this.executor = Executors.newSingleThreadExecutor(
-                Thread.ofVirtual().name("PlayerManager-Free-Players-", 0).factory());
+        this.executor = ThreadCompat.newSingleThreadExecutor("PlayerManager-Free-Players-");
     }
 
     public void start() {
