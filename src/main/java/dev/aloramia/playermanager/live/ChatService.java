@@ -133,6 +133,50 @@ public final class ChatService implements Listener {
         });
     }
 
+    /**
+     * Server-side search over persisted chat (message text or player name).
+     * LIKE wildcards in the query are escaped; the result is oldest-first,
+     * capped like the other reads.
+     */
+    public List<ChatMessage> search(String query, int limit) {
+        String trimmed = query == null ? "" : query.trim();
+        int safeLimit = Math.max(1, Math.min(limit, 200));
+        return database.with(connection -> {
+            List<ChatMessage> rows = new ArrayList<>();
+            String sql;
+            String like = null;
+            if (trimmed.isEmpty()) {
+                sql = "SELECT id, player_uuid, player_name, message, created_at FROM chat_log ORDER BY id DESC LIMIT ?";
+            } else {
+                like = "%" + escapeLike(trimmed) + "%";
+                sql = """
+                        SELECT id, player_uuid, player_name, message, created_at FROM chat_log
+                        WHERE message LIKE ? ESCAPE '\\' OR player_name LIKE ? ESCAPE '\\'
+                        ORDER BY id DESC LIMIT ?
+                        """;
+            }
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                int index = 1;
+                if (!trimmed.isEmpty()) {
+                    statement.setString(index++, like);
+                    statement.setString(index++, like);
+                }
+                statement.setInt(index, safeLimit);
+                try (ResultSet result = statement.executeQuery()) {
+                    while (result.next()) {
+                        rows.add(mapRow(result));
+                    }
+                }
+            }
+            Collections.reverse(rows);
+            return rows;
+        });
+    }
+
+    private static String escapeLike(String value) {
+        return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+    }
+
     public List<ChatMessage> getMessagesFromDb(long afterId, int limit) {
         return database.with(connection -> {
             List<ChatMessage> messages = new ArrayList<>();

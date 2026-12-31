@@ -10,6 +10,7 @@ import org.bukkit.scheduler.BukkitTask;
 
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -662,6 +663,63 @@ public final class PlayerDirectory {
         } catch (RejectedExecutionException ignored) {
             // Plugin is shutting down.
         }
+    }
+
+    public record PlaytimeDay(String day, long seconds) {
+    }
+
+    /**
+     * Daily playtime for the last {@code days} days (clamped 1-365), derived
+     * from recorded join/leave sessions. A session is attributed to the day
+     * it started and its duration is clipped to "now" for open sessions —
+     * an approximation good enough for trends, documented as such.
+     */
+    public List<PlaytimeDay> playtimeHistory(String rawUuid, int days) {
+        int safeDays = Math.max(1, Math.min(days, 365));
+        java.time.LocalDate today = java.time.LocalDate.now();
+        java.time.LocalDate start = today.minusDays(safeDays - 1L);
+        long startMillis = start.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();
+        long now = System.currentTimeMillis();
+
+        java.util.Map<java.time.LocalDate, Long> perDay = new java.util.TreeMap<>();
+        if (isUuid(rawUuid)) {
+            String uuid = rawUuid.toLowerCase(Locale.ROOT);
+            database.with(connection -> {
+                try (PreparedStatement statement = connection.prepareStatement("""
+                        SELECT joined_at, COALESCE(left_at, last_heartbeat) AS end_at
+                        FROM player_sessions
+                        WHERE player_uuid = ? AND joined_at >= ?
+                        ORDER BY joined_at ASC
+                        """)) {
+                    statement.setString(1, uuid);
+                    statement.setLong(2, startMillis);
+                    try (ResultSet result = statement.executeQuery()) {
+                        while (result.next()) {
+                            long joined = result.getLong("joined_at");
+                            long end = Math.min(result.getLong("end_at"), now);
+                            long seconds = Math.max(0, (end - joined) / 1000);
+                            if (seconds == 0) {
+                                continue;
+                            }
+                            java.time.LocalDate day = java.time.Instant.ofEpochMilli(joined)
+                                    .atZone(ZoneId.systemDefault()).toLocalDate();
+                            if (day.isBefore(start)) {
+                                continue;
+                            }
+                            perDay.merge(day, seconds, Long::sum);
+                        }
+                    }
+                }
+                return null;
+            });
+        }
+
+        List<PlaytimeDay> history = new ArrayList<>(safeDays);
+        for (int offset = 0; offset < safeDays; offset++) {
+            java.time.LocalDate day = start.plusDays(offset);
+            history.add(new PlaytimeDay(day.toString(), perDay.getOrDefault(day, 0L)));
+        }
+        return history;
     }
 
     public static boolean isUuid(String value) {

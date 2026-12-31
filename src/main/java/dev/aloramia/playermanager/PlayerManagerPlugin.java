@@ -6,6 +6,7 @@ import dev.aloramia.playermanager.console.ConsoleBranding;
 import dev.aloramia.playermanager.actions.ActionService;
 import dev.aloramia.playermanager.actions.PendingActionService;
 import dev.aloramia.playermanager.actions.PlayerBackupService;
+import dev.aloramia.playermanager.auth.ApiTokenService;
 import dev.aloramia.playermanager.auth.AuthService;
 import dev.aloramia.playermanager.auth.SetupService;
 import dev.aloramia.playermanager.auth.StaffService;
@@ -36,10 +37,12 @@ import dev.aloramia.playermanager.web.InventoryRoutes;
 import dev.aloramia.playermanager.web.LiveEvents;
 import dev.aloramia.playermanager.web.ModerationRoutes;
 import dev.aloramia.playermanager.web.Router;
+import dev.aloramia.playermanager.web.SecurityRoutes;
 import dev.aloramia.playermanager.web.StaffRoutes;
 import dev.aloramia.playermanager.web.StatsRoutes;
 import dev.aloramia.playermanager.web.LiveRoutes;
 import dev.aloramia.playermanager.web.ReportRoutes;
+import dev.aloramia.playermanager.web.TokenRoutes;
 import dev.aloramia.playermanager.web.WebServer;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.command.brigadier.Commands;
@@ -84,6 +87,7 @@ public final class PlayerManagerPlugin extends JavaPlugin {
     private ReportService reportService;
     private LiveEvents liveEvents;
     private ApiRoutes apiRoutes;
+    private ApiTokenService apiTokenService;
     private WebServer webServer;
     private BukkitTask maintenanceTask;
     private UpdateService updateService;
@@ -129,7 +133,8 @@ public final class PlayerManagerPlugin extends JavaPlugin {
                 getLogger());
 
         punishmentService = new PunishmentService(database);
-        auditService = new AuditService(database);
+        auditService = new AuditService(database, liveEvents);
+        apiTokenService = new ApiTokenService(database);
         noteService = new StaffNoteService(database);
         ipRepository = new PlayerIpRepository(database);
         moderationService = new ModerationService(this, punishmentService, auditService, noteService,
@@ -137,6 +142,13 @@ public final class PlayerManagerPlugin extends JavaPlugin {
         moderationService.start();
         pendingActionService = new PendingActionService(database);
         backupService = new PlayerBackupService(database, getDataFolder().toPath().resolve("backups"));
+        if (pluginConfig.backupRetentionDays() > 0) {
+            int pruned = backupService.pruneOlderThan(
+                    System.currentTimeMillis() - pluginConfig.backupRetentionDays() * 86_400_000L);
+            if (pruned > 0) {
+                getLogger().info("Backup retention removed " + pruned + " expired backup(s).");
+            }
+        }
         inventorySnapshotService = new InventorySnapshotService(database);
         inventoryService = new InventoryService(this, pendingActionService, inventorySnapshotService, skinService);
         statsSnapshotService = new StatsSnapshotService(database);
@@ -150,8 +162,9 @@ public final class PlayerManagerPlugin extends JavaPlugin {
         discordService = new DiscordService(pluginConfig, getLogger());
         reportService = new ReportService(database, liveEvents, discordService);
 
-        Router router = new Router(authService);
-        apiRoutes = new ApiRoutes(authService, setupService, playerDirectory, skinService, statusService, liveEvents, pluginConfig);
+        Router router = new Router(authService, apiTokenService);
+        apiRoutes = new ApiRoutes(authService, setupService, playerDirectory, skinService, statusService,
+                liveEvents, pluginConfig, auditService);
         apiRoutes.register(router);
         new ModerationRoutes(moderationService, punishmentService, auditService, noteService,
                 ipRepository, statusService, liveEvents).register(router);
@@ -159,6 +172,8 @@ public final class PlayerManagerPlugin extends JavaPlugin {
         new InventoryRoutes(actionService).register(router);
         new StatsRoutes(statsService).register(router);
         new StaffRoutes(staffService).register(router);
+        new TokenRoutes(apiTokenService, auditService).register(router);
+        new SecurityRoutes(database, auditService).register(router);
         new ReportRoutes(reportService).register(router);
         new LiveRoutes(chatService, this, pluginConfig).register(router);
 

@@ -6,6 +6,7 @@ import dev.aloramia.playermanager.auth.RateLimiter;
 import dev.aloramia.playermanager.auth.SessionContext;
 import dev.aloramia.playermanager.auth.SetupService;
 import dev.aloramia.playermanager.config.PluginConfig;
+import dev.aloramia.playermanager.moderation.AuditService;
 import dev.aloramia.playermanager.player.PlayerDirectory;
 import dev.aloramia.playermanager.server.ServerStatusService;
 import dev.aloramia.playermanager.skin.SkinService;
@@ -40,13 +41,14 @@ public final class ApiRoutes {
     private final ServerStatusService statusService;
     private final LiveEvents events;
     private final PluginConfig config;
+    private final AuditService audit;
 
     private final RateLimiter loginIpLimiter = new RateLimiter(30, Duration.ofMinutes(5));
     private final RateLimiter loginAccountLimiter = new RateLimiter(6, Duration.ofMinutes(5));
     private final RateLimiter setupLimiter = new RateLimiter(10, Duration.ofMinutes(10));
 
     public ApiRoutes(AuthService authService, SetupService setupService, PlayerDirectory players, SkinService skins,
-                     ServerStatusService statusService, LiveEvents events, PluginConfig config) {
+                     ServerStatusService statusService, LiveEvents events, PluginConfig config, AuditService audit) {
         this.authService = authService;
         this.setupService = setupService;
         this.players = players;
@@ -54,6 +56,7 @@ public final class ApiRoutes {
         this.statusService = statusService;
         this.events = events;
         this.config = config;
+        this.audit = audit;
     }
 
     public void register(Router router) {
@@ -147,6 +150,13 @@ public final class ApiRoutes {
 
         Optional<Account> account = authService.authenticate(request.username(), request.password(), ip);
         if (account.isEmpty()) {
+            // Record the failure for the owner's Security page. Login rate
+            // limits bound how many rows a single IP can generate.
+            Map<String, Object> detail = new LinkedHashMap<>();
+            detail.put("username", username.isEmpty() ? "(empty)" : username);
+            detail.put("ip", ip);
+            audit.record(null, username.isEmpty() ? "unknown" : username, "security.login_failed",
+                    null, null, detail);
             throw new ApiException(401, "invalid_credentials", "Incorrect username or password.");
         }
 

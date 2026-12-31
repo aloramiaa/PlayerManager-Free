@@ -39,15 +39,21 @@ public final class LiveRoutes {
         requirePermission(context);
         int afterId = context.queryInt("after", 0, 0, Integer.MAX_VALUE);
         int limit = context.queryInt("limit", 50, 1, 200);
+        String query = context.query("q", "");
+        if (query.length() > 64) {
+            query = query.substring(0, 64);
+        }
 
         List<ChatService.ChatMessage> messages;
-        if (afterId > 0) {
+        if (!query.isBlank()) {
+            messages = chat.search(query, limit);
+        } else if (afterId > 0) {
             messages = chat.getMessagesFromDb(afterId, limit);
         } else {
             messages = chat.getRecentMessages(limit);
         }
 
-        return Response.json(200, Map.of("messages", messages));
+        return Response.json(200, Map.of("messages", messages, "query", query));
     }
 
     private Response sendConsoleCommand(RequestContext context) {

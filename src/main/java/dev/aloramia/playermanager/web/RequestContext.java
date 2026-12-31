@@ -19,6 +19,8 @@ public final class RequestContext {
     private final Map<String, String> query;
     private final byte[] body;
     private SessionContext session;
+    private boolean bearerAuth;
+    private Long bearerTokenId;
 
     RequestContext(HttpExchange exchange, String method, String path, Map<String, String> pathParams,
                    Map<String, String> query, byte[] body) {
@@ -105,6 +107,21 @@ public final class RequestContext {
 
     void setSession(SessionContext session) {
         this.session = session;
+    }
+
+    /** True when this request was authenticated with an API bearer token. */
+    public boolean bearerAuth() {
+        return bearerAuth;
+    }
+
+    /** The API token id behind a bearer request, when applicable. */
+    public Long bearerTokenId() {
+        return bearerTokenId;
+    }
+
+    void setBearerTokenId(Long tokenId) {
+        this.bearerAuth = tokenId != null;
+        this.bearerTokenId = tokenId;
     }
 
     public String remoteIp() {

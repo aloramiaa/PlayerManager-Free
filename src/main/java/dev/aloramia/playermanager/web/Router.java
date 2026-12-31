@@ -1,7 +1,10 @@
 package dev.aloramia.playermanager.web;
 
 import com.sun.net.httpserver.HttpExchange;
+import dev.aloramia.playermanager.auth.Account;
+import dev.aloramia.playermanager.auth.ApiTokenService;
 import dev.aloramia.playermanager.auth.AuthService;
+import dev.aloramia.playermanager.auth.Session;
 import dev.aloramia.playermanager.auth.SessionContext;
 
 import java.io.IOException;
@@ -21,15 +24,22 @@ public final class Router {
 
     public static final String SESSION_COOKIE = "pm_session";
     public static final String CSRF_HEADER = "X-CSRF-Token";
+    private static final String BEARER_PREFIX = "Bearer ";
 
     private static final int MAX_BODY_BYTES = 64 * 1024;
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{([^/}]+)}");
 
     private final AuthService authService;
+    private final ApiTokenService tokens;
     private final List<Route> routes = new ArrayList<>();
 
     public Router(AuthService authService) {
+        this(authService, null);
+    }
+
+    public Router(AuthService authService, ApiTokenService tokens) {
         this.authService = authService;
+        this.tokens = tokens;
     }
 
     public void get(String path, boolean authenticated, Handler handler) {
@@ -97,11 +107,21 @@ public final class Router {
             if (route.authenticated()) {
                 String token = cookie(exchange, SESSION_COOKIE);
                 Optional<SessionContext> session = authService.resolveSession(token);
+                boolean bearer = false;
+                if (session.isEmpty() && tokens != null) {
+                    Optional<SessionContext> bearerSession = resolveBearer(exchange, context);
+                    if (bearerSession.isPresent()) {
+                        session = bearerSession;
+                        bearer = true;
+                    }
+                }
                 if (session.isEmpty()) {
                     throw ApiException.unauthorized("Your session has expired. Sign in again.");
                 }
                 context.setSession(session.get());
-                if (isMutating(method)) {
+                // Bearer requests carry no cookie, so there is no CSRF surface;
+                // cookie sessions keep the constant-time header check.
+                if (isMutating(method) && !bearer) {
                     String supplied = exchange.getRequestHeaders().getFirst(CSRF_HEADER);
                     if (!constantTimeEquals(supplied, session.get().csrfToken())) {
                         throw ApiException.forbidden("csrf_invalid", "Security token is missing or invalid. Refresh and try again.");
@@ -126,6 +146,34 @@ public final class Router {
             throw new ApiException(405, "method_not_allowed", "Method not allowed.");
         }
         throw ApiException.notFound("Endpoint not found.");
+    }
+
+    /**
+     * Resolves an {@code Authorization: Bearer <token>} header into a session
+     * context backed by the API token service. Bearer identities use the
+     * token's stored scopes on the creating account (or a synthetic account
+     * when the creator was deleted).
+     */
+    private Optional<SessionContext> resolveBearer(HttpExchange exchange, RequestContext context) {
+        String header = exchange.getRequestHeaders().getFirst("Authorization");
+        if (header == null || !header.startsWith(BEARER_PREFIX)) {
+            return Optional.empty();
+        }
+        String raw = header.substring(BEARER_PREFIX.length()).trim();
+        long now = System.currentTimeMillis();
+        return tokens.resolve(raw, now, context.remoteIp()).map(resolved -> {
+            ApiTokenService.TokenView view = resolved.view();
+            Account account = resolved.account();
+            context.setBearerTokenId(view.id());
+            Session pseudo = new Session(
+                    "api-token:" + view.id(),
+                    null,
+                    account.id(),
+                    view.createdAt(),
+                    view.expiresAt() == null ? Long.MAX_VALUE : view.expiresAt(),
+                    now);
+            return new SessionContext(pseudo, account);
+        });
     }
 
     private static byte[] readBody(HttpExchange exchange, String method) {

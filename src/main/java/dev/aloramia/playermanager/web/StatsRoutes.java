@@ -17,11 +17,17 @@ public final class StatsRoutes {
 
     public void register(Router router) {
         router.get("/api/players/{uuid}/stats", true, this::playerStats);
+        router.get("/api/players/{uuid}/playtime-history", true, this::playtimeHistory);
         router.get("/api/stats/leaderboards", true, this::leaderboards);
     }
 
     private Response playerStats(RequestContext context) {
         return Response.json(200, stats.view(context.requireSession(), context.pathParam("uuid")));
+    }
+
+    private Response playtimeHistory(RequestContext context) {
+        int days = context.queryInt("days", 30, 1, 365);
+        return Response.json(200, stats.playtimeHistory(context.requireSession(), context.pathParam("uuid"), days));
     }
 
     private Response leaderboards(RequestContext context) {

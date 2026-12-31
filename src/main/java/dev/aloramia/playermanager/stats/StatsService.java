@@ -323,6 +323,25 @@ public final class StatsService {
                 .orElseThrow(() -> ApiException.notFound("Player not found."));
     }
 
+    /**
+     * Daily playtime history for a player, derived from recorded join/leave
+     * sessions (see PlayerDirectory.playtimeHistory). Requires the stats
+     * permission like every other stats read.
+     */
+    public Map<String, Object> playtimeHistory(SessionContext actor, String rawTargetUuid, int days) {
+        requirePermission(actor, Permissions.STATS_VIEW);
+        PlayerDirectory.PlayerSummary target = requireTarget(rawTargetUuid);
+        List<PlayerDirectory.PlaytimeDay> history = players.playtimeHistory(target.uuid(), days);
+        long total = 0;
+        for (PlayerDirectory.PlaytimeDay entry : history) {
+            total += entry.seconds();
+        }
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("days", history);
+        body.put("totalSeconds", total);
+        return body;
+    }
+
     private static void requirePermission(SessionContext actor, String permission) {
         if (!Permissions.can(actor.account(), permission)) {
             throw ApiException.forbidden("permission_denied", "Your account cannot do that.");

@@ -82,8 +82,31 @@ public final class ModerationRoutes {
 
         router.get("/api/moderation/active", true, this::activePunishments);
         router.get("/api/audit", true, this::auditLog);
+        router.get("/api/audit/export", true, this::auditExport);
 
         router.put("/api/server/whitelist", true, this::setWhitelistEnabled);
+    }
+
+    private Response auditExport(RequestContext context) {
+        requireView(context);
+        String target = context.query("target", "");
+        String action = context.query("action", "");
+        String format = context.query("format", "csv").toLowerCase(java.util.Locale.ROOT);
+        int limit = context.queryInt("limit", 5000, 1, 10_000);
+        String body;
+        String contentType;
+        String filename;
+        if ("json".equals(format)) {
+            body = audit.exportJson(target.isBlank() ? null : target, action.isBlank() ? null : action, limit);
+            contentType = "application/json; charset=utf-8";
+            filename = "playermanager-audit.json";
+        } else {
+            body = audit.exportCsv(target.isBlank() ? null : target, action.isBlank() ? null : action, limit);
+            contentType = "text/csv; charset=utf-8";
+            filename = "playermanager-audit.csv";
+        }
+        return Response.bytes(200, contentType, body.getBytes(java.nio.charset.StandardCharsets.UTF_8), "no-store")
+                .withHeader("Content-Disposition", "attachment; filename=\"" + filename + "\"");
     }
 
     // ---------------------------------------------------------------- actions

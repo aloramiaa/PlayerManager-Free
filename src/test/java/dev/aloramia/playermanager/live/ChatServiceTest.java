@@ -12,6 +12,8 @@ import java.sql.PreparedStatement;
 import java.util.List;
 import java.util.logging.Logger;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -73,6 +75,27 @@ class ChatServiceTest {
         insertMessage("Solo", "only message");
         chatService.pruneHistory();
         assertEquals(1, chatService.getRecentMessages(10).size());
+    }
+
+    @Test
+    void searchFindsMessagesAndNames() throws Exception {
+        insertMessage("Alice", "anyone selling diamonds?");
+        insertMessage("Bob", "brb grabbing food");
+        insertMessage("Carol", "diamonds are expensive today");
+
+        List<ChatService.ChatMessage> byMessage = chatService.search("diamonds", 50);
+        assertEquals(2, byMessage.size());
+
+        List<ChatService.ChatMessage> byName = chatService.search("Bob", 50);
+        assertEquals(1, byName.size());
+        assertEquals("Bob", byName.get(0).playerName());
+
+        // LIKE wildcards in the query are treated as literals, not patterns.
+        assertTrue(chatService.search("%", 50).isEmpty());
+        assertTrue(chatService.search("diamo_d", 50).isEmpty());
+
+        // A blank query falls back to the recent tail.
+        assertFalse(chatService.search("   ", 10).isEmpty());
     }
 
     private void insertMessage(String name, String message) throws Exception {

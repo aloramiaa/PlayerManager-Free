@@ -58,3 +58,8 @@ updates:
 terminal:
   # Play the startup banner line by line instead of all at once.
   animation: true
+
+# Safety snapshots written before wipes and resets.
+backups:
+  # Delete backups older than this many days at startup (0 = keep forever).
+  retention-days: 30

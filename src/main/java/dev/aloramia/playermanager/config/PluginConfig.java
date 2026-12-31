@@ -20,7 +20,8 @@ public record PluginConfig(
         boolean updatesEnabled,
         boolean updatesAutoInstall,
         String updatesApiUrl,
-        boolean terminalAnimation
+        boolean terminalAnimation,
+        int backupRetentionDays
 ) {
 
     public static PluginConfig from(FileConfiguration config) {
@@ -53,6 +54,8 @@ public record PluginConfig(
             updatesApiUrl = defaultApiUrl;
         }
 
+        int backupRetention = Math.clamp(config.getInt("backups.retention-days", 30), 0, 365);
+
         return new PluginConfig(
                 bind,
                 port,
@@ -69,7 +72,8 @@ public record PluginConfig(
                 config.getBoolean("updates.enabled", true),
                 config.getBoolean("updates.auto-install", true),
                 updatesApiUrl,
-                config.getBoolean("terminal.animation", true)
+                config.getBoolean("terminal.animation", true),
+                backupRetention
         );
     }
 
