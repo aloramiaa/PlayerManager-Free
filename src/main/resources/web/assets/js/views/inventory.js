@@ -384,7 +384,7 @@ function setupPicker({ root, search, results, selected, hidden, onChange }) {
 
   const renderResults = (query) => {
     if (items.length === 0) {
-      results.innerHTML = '<div class="item-empty">Loading item index…</div>';
+      results.innerHTML = '<div class="item-empty">Loading item catalog…</div>';
       return;
     }
     const terms = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
@@ -444,7 +444,7 @@ function setupPicker({ root, search, results, selected, hidden, onChange }) {
       if (!root.isConnected) {
         return;
       }
-      results.innerHTML = `<div class="item-empty">${escapeHtml(error.message || 'Could not load the item index.')}</div>`;
+      results.innerHTML = `<div class="item-empty">${escapeHtml(error.message || 'Could not load the item catalog.')}</div>`;
     });
 
   return {
@@ -843,11 +843,11 @@ export function createInventoryController(container, { account, onChanged }) {
         <section class="slot-section slot-section--picker">
           <div class="slot-section__head">
             <h3>${hasItem ? 'Replace item' : 'Choose an item'}</h3>
-            <span class="chip chip--sm">Icon index</span>
+            <span class="chip chip--sm">Item catalog</span>
           </div>
           <p class="slot-section__hint">${hasItem
             ? 'Replacing creates a fresh item stack. Use the sections above to keep the current item and edit its enchantments or trim.'
-            : 'Search the bundled item icon index, pick an item and set the stack amount.'}</p>
+            : 'Search the server\'s item catalog, pick an item and set the stack amount.'}</p>
           <input type="hidden" data-inv-picker-item value="">
           <div class="field">
             <label for="inv-slot-picker-search">Item</label>

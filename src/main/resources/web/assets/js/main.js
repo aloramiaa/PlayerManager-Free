@@ -192,7 +192,7 @@ function shellHtml() {
               <span id="topbar-status-text">${escapeHtml(status.text)}</span>
             </span>
             <span class="live-pill" id="live-pill" data-state="connecting"><span class="live-pill__dot" aria-hidden="true"></span><span id="live-pill-text">Connecting</span></span>
-            <span class="topbar__version">v${escapeHtml(state.version || '1.3.0')}</span>
+            <span class="topbar__version">v${escapeHtml(state.version || '1.3.1')}</span>
           </div>
         </header>
         <main class="view" id="view" tabindex="-1"></main>
