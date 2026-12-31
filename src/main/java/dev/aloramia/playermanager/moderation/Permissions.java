@@ -35,6 +35,7 @@ public final class Permissions {
     public static final String ACTION_WIPE = "playermanager.actions.wipe";
     public static final String ACTION_STATS_RESET = "playermanager.actions.stats.reset";
     public static final String ACTION_ADVANCEMENTS_RESET = "playermanager.actions.advancements.reset";
+    public static final String ACTION_RESTORE = "playermanager.actions.restore";
 
     public static final String INVENTORY_VIEW = "playermanager.inventory.view";
     public static final String INVENTORY_EDIT = "playermanager.inventory.edit";

@@ -173,7 +173,79 @@ public final class PlayerBackupService {
     }
 
     public Path pathOf(Backup backup) {
-        return backup.fileName() == null ? null : directory.resolve(backup.fileName());
+        if (backup.fileName() == null) {
+            return null;
+        }
+        // Never let a stored filename escape the backups directory.
+        Path root = directory.toAbsolutePath().normalize();
+        Path resolved = root.resolve(backup.fileName()).normalize();
+        return resolved.startsWith(root) ? resolved : null;
+    }
+
+    /**
+     * Reads and parses a backup snapshot. Throws a clean API error when the
+     * row has no file, the file is gone or the JSON is unreadable — callers
+     * never have to deal with raw IO here.
+     */
+    public com.google.gson.JsonElement readSnapshot(Backup backup) {
+        Path file = pathOf(backup);
+        if (file == null || !Files.isRegularFile(file)) {
+            throw ApiException.notFound("The backup file is no longer on disk.");
+        }
+        try (java.io.Reader reader = new java.io.BufferedReader(
+                new java.io.InputStreamReader(
+                        new java.util.zip.GZIPInputStream(Files.newInputStream(file)), StandardCharsets.UTF_8))) {
+            com.google.gson.JsonElement root = com.google.gson.JsonParser.parseReader(reader);
+            if (!root.isJsonObject()) {
+                throw ApiException.conflict("backup_invalid", "That backup file is not a valid snapshot.");
+            }
+            return root;
+        } catch (java.util.zip.ZipException e) {
+            throw ApiException.conflict("backup_invalid", "That backup file is not a valid snapshot archive.");
+        } catch (IOException | com.google.gson.JsonParseException e) {
+            throw ApiException.conflict("backup_invalid", "That backup file could not be read.");
+        }
+    }
+
+    /**
+     * Deletes backup rows (and their files) created before the cutoff.
+     * Returns how many were removed. Used by the retention setting.
+     */
+    public int pruneOlderThan(long cutoffMillis) {
+        List<Backup> old = database.with(connection -> {
+            List<Backup> rows = new ArrayList<>();
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "SELECT * FROM backups WHERE created_at < ? ORDER BY id")) {
+                statement.setLong(1, cutoffMillis);
+                try (ResultSet result = statement.executeQuery()) {
+                    while (result.next()) {
+                        rows.add(mapRow(result));
+                    }
+                }
+            }
+            return rows;
+        });
+        for (Backup backup : old) {
+            Path file = pathOf(backup);
+            if (file != null) {
+                try {
+                    Files.deleteIfExists(file);
+                } catch (IOException ignored) {
+                    // The row is removed either way; a stale file is harmless.
+                }
+            }
+        }
+        if (old.isEmpty()) {
+            return 0;
+        }
+        database.with(connection -> {
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "DELETE FROM backups WHERE created_at < ?")) {
+                statement.setLong(1, cutoffMillis);
+                return statement.executeUpdate();
+            }
+        });
+        return old.size();
     }
 
     private static Map<String, Object> capture(Player player) {

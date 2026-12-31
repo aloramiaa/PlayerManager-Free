@@ -1,5 +1,7 @@
 package dev.aloramia.playermanager.actions;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import dev.aloramia.playermanager.PlayerManagerPlugin;
 import dev.aloramia.playermanager.auth.Account;
 import dev.aloramia.playermanager.auth.SessionContext;
@@ -28,7 +30,9 @@ import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.ArmorMeta;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.meta.trim.TrimMaterial;
@@ -36,12 +40,16 @@ import org.bukkit.inventory.meta.trim.TrimPattern;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -191,6 +199,52 @@ public final class ActionService {
     public ActionOutcome resetAdvancements(SessionContext actor, String targetUuid) {
         requirePermission(actor, Permissions.ACTION_ADVANCEMENTS_RESET);
         return submit(actor, requireTarget(targetUuid), "advancements.reset", ActionRules.empty(), true);
+    }
+
+    /**
+     * Restores a player from one of their backup snapshots. The current
+     * state is captured as a fresh backup first (needsBackup), so a restore
+     * is itself undoable.
+     */
+    public ActionOutcome restore(SessionContext actor, String targetUuid, long backupId) {
+        requirePermission(actor, Permissions.ACTION_RESTORE);
+        PlayerDirectory.PlayerSummary target = requireTarget(targetUuid);
+        PlayerBackupService.Backup backup = backups.find(backupId)
+                .orElseThrow(() -> ApiException.notFound("Backup not found."));
+        if (!target.uuid().equals(backup.targetUuid())) {
+            throw ApiException.badRequest("That backup belongs to a different player.");
+        }
+        if (!"ready".equals(backup.status())) {
+            throw ApiException.conflict("backup_not_ready",
+                    "Only finished backups can be restored (this one is " + backup.status() + ").");
+        }
+        Path file = backups.pathOf(backup);
+        if (file == null || !Files.isRegularFile(file)) {
+            throw ApiException.conflict("backup_missing", "The backup file is no longer on disk.");
+        }
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("backupId", backupId);
+        payload.put("kind", backup.kind());
+        return submit(actor, target, "restore", payload, true);
+    }
+
+    /** Backup rows for a player, for the restore UI. Requires the restore permission. */
+    public List<Map<String, Object>> listBackups(SessionContext actor, String rawTargetUuid) {
+        requirePermission(actor, Permissions.ACTION_RESTORE);
+        PlayerDirectory.PlayerSummary target = requireTarget(rawTargetUuid);
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (PlayerBackupService.Backup backup : backups.listByTarget(target.uuid())) {
+            Path file = backups.pathOf(backup);
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("id", backup.id());
+            body.put("kind", backup.kind());
+            body.put("actorName", backup.actorName());
+            body.put("createdAt", backup.createdAt());
+            body.put("status", backup.status());
+            body.put("hasFile", file != null && Files.isRegularFile(file));
+            rows.add(body);
+        }
+        return rows;
     }
 
     public Map<String, Object> inventoryContext(SessionContext actor, String rawTargetUuid) {
@@ -459,6 +513,11 @@ public final class ActionService {
                 wipePlayer(player);
                 stats.capture(player);
             }
+            case "restore" -> {
+                restoreFromBackup(player, longValue(payload.get("backupId")));
+                stats.capture(player);
+                inventory.capture(player);
+            }
             default -> throw new IllegalStateException("Unknown action: " + action);
         }
     }
@@ -567,6 +626,255 @@ public final class ActionService {
                 .findFirst()
                 .orElse(player.getWorld());
         player.teleport(overworld.getSpawnLocation().clone());
+    }
+
+    // ------------------------------------------------------------- restore
+
+    private static final EquipmentSlot[] RESTORE_ARMOR_SLOTS = {
+            EquipmentSlot.FEET, EquipmentSlot.LEGS, EquipmentSlot.CHEST, EquipmentSlot.HEAD
+    };
+
+    /**
+     * Applies a version-2 backup snapshot: inventory, armor, off-hand, ender
+     * chest, game mode, position, vitals, effects, advancements and the
+     * kills/deaths statistics. Aggregate counters (blocks mined, distance,
+     * items, mob kills) are distributed across thousands of per-material and
+     * per-entity statistics and cannot be written back through the Paper
+     * API — they are intentionally left untouched and documented.
+     */
+    private void restoreFromBackup(Player player, long backupId) {
+        PlayerBackupService.Backup backup = backups.find(backupId)
+                .orElseThrow(() -> new IllegalStateException("Backup row " + backupId + " is missing"));
+        JsonObject snapshot = backups.readSnapshot(backup).getAsJsonObject();
+        JsonElement version = snapshot.get("version");
+        if (version == null || !version.isJsonPrimitive() || version.getAsInt() != 2) {
+            throw ApiException.conflict("backup_unsupported", "That backup uses an unsupported snapshot version.");
+        }
+
+        applyEncodedItems(snapshot.get("inventory"), player, true);
+        applyEncodedItems(snapshot.get("enderChest"), player, false);
+
+        String gameMode = optString(snapshot, "gameMode");
+        if (!gameMode.isEmpty()) {
+            try {
+                player.setGameMode(GameMode.valueOf(gameMode));
+            } catch (IllegalArgumentException ignored) {
+                // Unknown game mode in the snapshot: keep the current one.
+            }
+        }
+
+        JsonObject location = optObject(snapshot, "location");
+        if (location != null) {
+            String worldName = optString(location, "world");
+            World world = worldName.isEmpty() ? null : Bukkit.getWorld(worldName);
+            if (world != null) {
+                double x = optDouble(location, "x", player.getLocation().getX());
+                double y = optDouble(location, "y", player.getLocation().getY());
+                double z = optDouble(location, "z", player.getLocation().getZ());
+                float yaw = (float) optDouble(location, "yaw", player.getLocation().getYaw());
+                float pitch = (float) optDouble(location, "pitch", player.getLocation().getPitch());
+                try {
+                    player.teleport(new Location(world, x, y, z, yaw, pitch));
+                } catch (RuntimeException ignored) {
+                    // A refused teleport must not abort the rest of the restore.
+                }
+            }
+        }
+
+        JsonObject vitals = optObject(snapshot, "vitals");
+        if (vitals != null) {
+            if (vitals.has("health") && vitals.get("health").isJsonPrimitive()) {
+                double health = Math.max(ActionRules.MIN_HEALTH,
+                        Math.min(vitals.get("health").getAsDouble(), maxHealth(player)));
+                player.setHealth(health);
+            }
+            if (vitals.has("food")) {
+                player.setFoodLevel(Math.max(0, Math.min(20, optInt(vitals, "food", 20))));
+            }
+            if (vitals.has("saturation")) {
+                player.setSaturation((float) Math.max(0, Math.min(20, optDouble(vitals, "saturation", 5))));
+            }
+            if (vitals.has("exhaustion")) {
+                player.setExhaustion((float) Math.max(0, optDouble(vitals, "exhaustion", 0)));
+            }
+            if (vitals.has("xpLevel")) {
+                int level = Math.max(0, optInt(vitals, "xpLevel", 0));
+                player.setLevel(level);
+                player.setExp(0f);
+                player.setTotalExperience(totalExperienceForLevel(level));
+            }
+            player.setFireTicks(0);
+        }
+
+        player.clearActivePotionEffects();
+        JsonElement effects = snapshot.get("effects");
+        if (effects != null && effects.isJsonArray()) {
+            for (JsonElement element : effects.getAsJsonArray()) {
+                if (!element.isJsonObject()) {
+                    continue;
+                }
+                JsonObject entry = element.getAsJsonObject();
+                NamespacedKey key = NamespacedKey.fromString(optString(entry, "effect"));
+                if (key == null) {
+                    continue;
+                }
+                PotionEffectType type = Registry.EFFECT.get(key);
+                if (type == null) {
+                    continue;
+                }
+                int duration = Math.max(1, optInt(entry, "duration", 60));
+                int amplifier = Math.max(0, Math.min(ActionRules.MAX_AMPLIFIER, optInt(entry, "amplifier", 0)));
+                boolean ambient = optBool(entry, "ambient", false);
+                boolean particles = optBool(entry, "particles", true);
+                boolean icon = optBool(entry, "icon", true);
+                player.addPotionEffect(new PotionEffect(type, duration, amplifier, ambient, particles, icon), false);
+            }
+        }
+
+        restoreAdvancements(snapshot.get("advancements"), player);
+
+        JsonObject stats = optObject(snapshot, "stats");
+        if (stats != null) {
+            setStatisticIfPresent(player, Statistic.PLAYER_KILLS, stats.get("kills"));
+            setStatisticIfPresent(player, Statistic.DEATHS, stats.get("deaths"));
+        }
+    }
+
+    private static void restoreAdvancements(JsonElement advancementsElement, Player player) {
+        if (advancementsElement == null || !advancementsElement.isJsonArray()) {
+            return;
+        }
+        Set<String> wanted = new HashSet<>();
+        for (JsonElement element : advancementsElement.getAsJsonArray()) {
+            if (element.isJsonObject()) {
+                String key = optString(element.getAsJsonObject(), "key");
+                if (!key.isEmpty()) {
+                    wanted.add(key);
+                }
+            }
+        }
+        if (wanted.isEmpty()) {
+            return;
+        }
+        Iterator<Advancement> iterator = Bukkit.advancementIterator();
+        while (iterator.hasNext()) {
+            Advancement advancement;
+            try {
+                advancement = iterator.next();
+            } catch (RuntimeException ignored) {
+                continue;
+            }
+            if (advancement == null || advancement.getKey() == null
+                    || !wanted.contains(advancement.getKey().toString())) {
+                continue;
+            }
+            try {
+                AdvancementProgress progress = player.getAdvancementProgress(advancement);
+                if (progress == null) {
+                    continue;
+                }
+                var awarded = progress.getAwardedCriteria();
+                for (String criteria : advancement.getCriteria()) {
+                    if (!awarded.contains(criteria)) {
+                        progress.awardCriteria(criteria);
+                    }
+                }
+            } catch (RuntimeException ignored) {
+                // Best effort per advancement; keep restoring the others.
+            }
+        }
+    }
+
+    private static void applyEncodedItems(JsonElement arrayElement, Player player, boolean mainInventory) {
+        if (arrayElement == null || !arrayElement.isJsonArray()) {
+            return;
+        }
+        var array = arrayElement.getAsJsonArray();
+        if (mainInventory) {
+            PlayerInventory inventory = player.getInventory();
+            int limit = Math.min(array.size(), 41);
+            for (int index = 0; index < limit; index++) {
+                ItemStack stack = decodeSlot(array.get(index));
+                if (index < 36) {
+                    inventory.setItem(index, stack);
+                } else if (index < 40) {
+                    inventory.setItem(RESTORE_ARMOR_SLOTS[index - 36], stack);
+                } else {
+                    inventory.setItem(EquipmentSlot.OFF_HAND, stack);
+                }
+            }
+        } else {
+            int limit = Math.min(array.size(), 27);
+            for (int index = 0; index < limit; index++) {
+                player.getEnderChest().setItem(index, decodeSlot(array.get(index)));
+            }
+        }
+    }
+
+    private static ItemStack decodeSlot(JsonElement element) {
+        if (element == null || !element.isJsonPrimitive()) {
+            return new ItemStack(Material.AIR);
+        }
+        ItemStack stack = ItemCodec.decode(element.getAsString());
+        return stack == null ? new ItemStack(Material.AIR) : stack;
+    }
+
+    private static void setStatisticIfPresent(Player player, Statistic statistic, JsonElement value) {
+        if (value == null || !value.isJsonPrimitive()) {
+            return;
+        }
+        try {
+            long number = Math.max(0, Math.min(Integer.MAX_VALUE, value.getAsLong()));
+            player.setStatistic(statistic, (int) number);
+        } catch (RuntimeException ignored) {
+            // Statistics added by newer versions are best effort.
+        }
+    }
+
+    private static String optString(JsonObject object, String key) {
+        JsonElement element = object.get(key);
+        return element != null && element.isJsonPrimitive() ? element.getAsString() : "";
+    }
+
+    private static JsonObject optObject(JsonObject object, String key) {
+        JsonElement element = object.get(key);
+        return element != null && element.isJsonObject() ? element.getAsJsonObject() : null;
+    }
+
+    private static double optDouble(JsonObject object, String key, double fallback) {
+        JsonElement element = object.get(key);
+        if (element == null || !element.isJsonPrimitive()) {
+            return fallback;
+        }
+        try {
+            return element.getAsDouble();
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
+    }
+
+    private static int optInt(JsonObject object, String key, int fallback) {
+        JsonElement element = object.get(key);
+        if (element == null || !element.isJsonPrimitive()) {
+            return fallback;
+        }
+        try {
+            return element.getAsInt();
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
+    }
+
+    private static boolean optBool(JsonObject object, String key, boolean fallback) {
+        JsonElement element = object.get(key);
+        if (element == null || !element.isJsonPrimitive()) {
+            return fallback;
+        }
+        try {
+            return element.getAsBoolean();
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
     }
 
     private static void resetStatistics(Player player) {

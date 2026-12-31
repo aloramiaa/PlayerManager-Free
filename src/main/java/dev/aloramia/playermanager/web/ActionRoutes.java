@@ -62,7 +62,25 @@ public final class ActionRoutes {
         router.post("/api/players/{uuid}/actions/stats/reset", true, this::resetStats);
         router.post("/api/players/{uuid}/actions/advancements/reset", true, this::resetAdvancements);
 
+        router.get("/api/players/{uuid}/backups", true, this::backups);
+        router.post("/api/players/{uuid}/backups/{id}/restore", true, this::restoreBackup);
+
         router.delete("/api/actions/pending/{id}", true, this::cancelPending);
+    }
+
+    private Response backups(RequestContext context) {
+        return Response.json(200, Map.of(
+                "backups", actions.listBackups(context.requireSession(), context.pathParam("uuid"))));
+    }
+
+    private Response restoreBackup(RequestContext context) {
+        long backupId;
+        try {
+            backupId = Long.parseLong(context.pathParam("id"));
+        } catch (NumberFormatException e) {
+            throw ApiException.badRequest("The backup ID must be a number.");
+        }
+        return outcome(actions.restore(context.requireSession(), context.pathParam("uuid"), backupId));
     }
 
     private Response context(RequestContext context) {

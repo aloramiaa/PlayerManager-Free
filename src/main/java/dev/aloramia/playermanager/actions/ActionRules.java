@@ -211,6 +211,7 @@ public final class ActionRules {
             case "wipe" -> Permissions.ACTION_WIPE;
             case "stats.reset" -> Permissions.ACTION_STATS_RESET;
             case "advancements.reset" -> Permissions.ACTION_ADVANCEMENTS_RESET;
+            case "restore" -> Permissions.ACTION_RESTORE;
             default -> null;
         };
     }
@@ -235,6 +236,7 @@ public final class ActionRules {
             case "wipe" -> "Wipe player data";
             case "stats.reset" -> "Reset statistics";
             case "advancements.reset" -> "Reset advancements";
+            case "restore" -> "Restore player data from " + prettyKey(stringValue(data.get("kind"))) + " backup";
             default -> action.startsWith("inventory.") ? InventoryRules.describe(action, data) : action;
         };
     }
