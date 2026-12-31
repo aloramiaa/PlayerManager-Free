@@ -1,0 +1,44 @@
+name: Publish to Hangar
+
+# Publishes the shadow jar to Hangar whenever a GitHub Release is published.
+# Requires the HANGAR_API_TOKEN repository secret (Hangar -> Settings -> Api keys,
+# with the create_version permission). The token itself must never be committed.
+on:
+  release:
+    types: [published]
+
+jobs:
+  publish:
+    # Only real releases, not prereleases, go to the Release channel.
+    if: ${{ !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: 17
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Verify tag matches gradle.properties version
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          PROP="$(grep '^version=' gradle.properties | cut -d= -f2)"
+          echo "tag=$TAG gradle.properties=$PROP"
+          if [ "$TAG" != "$PROP" ]; then
+            echo "::error::Release tag $GITHUB_REF_NAME does not match version=$PROP in gradle.properties"
+            exit 1
+          fi
+
+      - name: Publish to Hangar
+        env:
+          # Repository secret: Settings -> Secrets and variables -> Actions
+          HANGAR_API_TOKEN: ${{ secrets.HANGAR_API_TOKEN }}
+          # The GitHub release notes become the Hangar changelog.
+          RELEASE_CHANGELOG: ${{ github.event.release.body }}
+        run: ./gradlew build publishPluginPublicationToHangar --stacktrace

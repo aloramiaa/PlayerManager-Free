@@ -1,8 +1,10 @@
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
+import io.papermc.hangarpublishplugin.model.Platforms
 
 plugins {
     java
     id("com.gradleup.shadow") version "9.6.1"
+    id("io.papermc.hangar-publish-plugin") version "0.1.4"
 }
 
 group = providers.gradleProperty("group").get()
@@ -75,5 +77,29 @@ tasks.test {
         events("failed", "skipped")
         exceptionFormat = TestExceptionFormat.FULL
         showStandardStreams = false
+    }
+}
+
+hangarPublish {
+    publications.register("plugin") {
+        version.set(project.version.toString())
+        // Publishes only via GitHub Releases (see .github/workflows/publish.yml) -> Release channel.
+        channel.set("Release")
+        id.set("PlayerManager-Free")
+        apiKey.set(providers.environmentVariable("HANGAR_API_TOKEN"))
+        changelog.set(
+            providers.environmentVariable("RELEASE_CHANGELOG")
+                .orElse("See the corresponding GitHub release for changelog.")
+        )
+        platforms {
+            register(Platforms.PAPER) {
+                // The plain `jar` task is disabled in this project; the shadow jar is the distributable.
+                jar.set(tasks.shadowJar.flatMap { it.archiveFile })
+                val versions = providers.gradleProperty("paperVersion")
+                    .map { it.split(",").map(String::trim) }
+                platformVersions.set(versions)
+                // No plugin dependencies to declare. Add hangar("...") / url("...") here if that changes.
+            }
+        }
     }
 }
