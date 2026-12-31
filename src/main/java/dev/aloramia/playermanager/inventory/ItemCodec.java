@@ -1,9 +1,8 @@
 package dev.aloramia.playermanager.inventory;
 
-import com.google.gson.reflect.TypeToken;
 import dev.aloramia.playermanager.actions.ActionRules;
+import dev.aloramia.playermanager.assets.IconCatalog;
 import dev.aloramia.playermanager.web.ApiException;
-import dev.aloramia.playermanager.web.Json;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import io.papermc.paper.datacomponent.item.ItemArmorTrim;
 import io.papermc.paper.datacomponent.item.ItemContainerContents;
@@ -22,17 +21,12 @@ import org.bukkit.inventory.meta.trim.ArmorTrim;
 import org.bukkit.inventory.meta.trim.TrimMaterial;
 import org.bukkit.inventory.meta.trim.TrimPattern;
 
-import java.io.InputStream;
-import java.lang.reflect.Type;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * Converts Paper item stacks to panel JSON via the data component API and
@@ -40,11 +34,6 @@ import java.util.Set;
  * components run on the Paper main thread.
  */
 public final class ItemCodec {
-
-    private static final Type INDEX_TYPE = new TypeToken<Map<String, Object>>() {
-    }.getType();
-
-    private static volatile Set<String> iconFiles;
 
     private ItemCodec() {
     }
@@ -380,75 +369,15 @@ public final class ItemCodec {
     public static String iconFile(ItemStack stack) {
         String base = stack.getType().getKey().getKey();
         String plain = "minecraft__" + base + ".png";
-        String candidate = plain;
-
-        if (stack.getType() == Material.ENCHANTED_BOOK
-                && stack.hasData(DataComponentTypes.STORED_ENCHANTMENTS)) {
-            ItemEnchantments stored = stack.getData(DataComponentTypes.STORED_ENCHANTMENTS);
-            if (stored != null && stored.enchantments().size() == 1) {
-                Map.Entry<Enchantment, Integer> entry = stored.enchantments().entrySet().iterator().next();
-                candidate = "minecraft__enchanted_book__{'minecraft__stored_enchantments'__{'minecraft__"
-                        + entry.getKey().getKey().getKey() + "'__" + entry.getValue() + "}}.png";
-            }
-        } else if (stack.hasData(DataComponentTypes.POTION_CONTENTS)) {
+        if (stack.hasData(DataComponentTypes.POTION_CONTENTS)) {
             PotionContents contents = stack.getData(DataComponentTypes.POTION_CONTENTS);
-            if (contents != null && contents.potion() != null) {
-                candidate = "minecraft__" + base + "__{'minecraft__potion_contents'__{potion__'minecraft__"
-                        + contents.potion().getKey().getKey() + "'}}.png";
-            }
-        }
-
-        Set<String> files = iconFiles();
-        if (files.isEmpty() || files.contains(candidate)) {
-            return candidate;
-        }
-        if (!files.contains(plain)) {
-            String fallback = switch (base) {
-                case "potion", "splash_potion", "lingering_potion" -> "minecraft__glass_bottle.png";
-                case "tipped_arrow" -> "minecraft__arrow.png";
-                case "enchanted_book" -> "minecraft__book.png";
-                case "suspicious_stew" -> "minecraft__mushroom_stew.png";
-                default -> "minecraft__diamond.png";
-            };
-            if (files.contains(fallback)) {
-                return fallback;
+            if (contents != null && contents.potion() != null && contents.potion().getKey() != null) {
+                String variant = "minecraft__" + base + "__" + contents.potion().getKey().getKey() + ".png";
+                if (IconCatalog.contains(variant)) {
+                    return variant;
+                }
             }
         }
         return plain;
-    }
-
-    private static Set<String> iconFiles() {
-        Set<String> cached = iconFiles;
-        if (cached != null) {
-            return cached;
-        }
-        synchronized (ItemCodec.class) {
-            if (iconFiles != null) {
-                return iconFiles;
-            }
-            Set<String> loaded = new HashSet<>();
-            try (InputStream stream = ItemCodec.class.getResourceAsStream("/web/icons/index.json")) {
-                if (stream != null) {
-                    String json = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
-                    Map<String, Object> parsed = Json.GSON.fromJson(json, INDEX_TYPE);
-                    if (parsed != null && parsed.get("files") instanceof List<?> list) {
-                        for (Object entry : list) {
-                            if (entry != null) {
-                                loaded.add(String.valueOf(entry));
-                            }
-                        }
-                    }
-                }
-            } catch (Exception ignored) {
-                // Fall back to the default candidate names if the index is unavailable.
-            }
-            iconFiles = loaded;
-            return loaded;
-        }
-    }
-
-    // Package-visible for tests: reset the cached index lookup.
-    static void resetIconCache() {
-        iconFiles = null;
     }
 }

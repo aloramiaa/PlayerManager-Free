@@ -8,6 +8,8 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -48,15 +50,21 @@ public final class WebServer {
     private final String bindAddress;
     private final int requestedPort;
     private final Router router;
+    private final Path iconsDir;
     private final Logger logger;
 
     private HttpServer server;
     private ExecutorService executor;
 
     public WebServer(String bindAddress, int port, Router router, Logger logger) {
+        this(bindAddress, port, router, null, logger);
+    }
+
+    public WebServer(String bindAddress, int port, Router router, Path iconsDir, Logger logger) {
         this.bindAddress = bindAddress;
         this.requestedPort = port;
         this.router = router;
+        this.iconsDir = iconsDir == null ? null : iconsDir.toAbsolutePath().normalize();
         this.logger = logger;
     }
 
@@ -166,6 +174,16 @@ public final class WebServer {
         }
 
         String path = rawPath.equals("/") ? "/index.html" : rawPath;
+        if (path.startsWith("/icons/")) {
+            byte[] iconData = readIcon(path.substring("/icons/".length()));
+            if (iconData == null) {
+                return Response.error(404, "not_found", "Not found.");
+            }
+            String extension = extensionOf(path);
+            String contentType = CONTENT_TYPES.getOrDefault(extension, "application/octet-stream");
+            String cache = path.equals("/icons/index.json") ? "no-cache" : "public, max-age=86400";
+            return Response.bytes(200, contentType, iconData, cache);
+        }
         byte[] data = readResource("web" + path);
         boolean spaFallback = false;
 
@@ -194,6 +212,23 @@ public final class WebServer {
             cacheControl = "public, max-age=300";
         }
         return Response.bytes(200, contentType, data, cacheControl);
+    }
+
+    private byte[] readIcon(String relative) {
+        if (iconsDir == null || relative.isEmpty()
+                || relative.contains("/") || relative.contains("\\")
+                || relative.contains("..") || relative.indexOf('\0') >= 0) {
+            return null;
+        }
+        try {
+            Path file = iconsDir.resolve(relative).normalize();
+            if (!file.startsWith(iconsDir) || !Files.isRegularFile(file)) {
+                return null;
+            }
+            return Files.readAllBytes(file);
+        } catch (IOException e) {
+            return null;
+        }
     }
 
     private static byte[] readResource(String resourcePath) {

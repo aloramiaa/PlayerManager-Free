@@ -10,6 +10,7 @@ public record PluginConfig(
         Duration sessionDuration,
         boolean secureCookies,
         String publicUrl,
+        boolean assetsAcceptDownload,
         boolean skinsEnabled,
         Duration skinCacheDuration,
         int playtimeCheckpointSeconds,
@@ -55,6 +56,7 @@ public record PluginConfig(
         }
 
         int backupRetention = Math.clamp(config.getInt("backups.retention-days", 30), 0, 365);
+        boolean assetsAcceptDownload = config.getBoolean("assets.accept-download", false);
 
         return new PluginConfig(
                 bind,
@@ -62,6 +64,7 @@ public record PluginConfig(
                 Duration.ofHours(sessionHours),
                 config.getBoolean("web.secure-cookies", false),
                 publicUrl,
+                assetsAcceptDownload,
                 config.getBoolean("skins.enabled", true),
                 Duration.ofHours(skinHours),
                 checkpoint,

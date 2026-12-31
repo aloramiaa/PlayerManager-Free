@@ -72,6 +72,7 @@ export const api = {
   login: (body) => request('/api/login', { method: 'POST', body, auth: false }),
   logout: () => request('/api/logout', { method: 'POST' }),
   status: () => request('/api/server/status'),
+  items: () => request('/api/items'),
   players: ({ filter = 'all', q = '', page = 1, pageSize = 20 } = {}) => {
     const params = new URLSearchParams();
     if (filter && filter !== 'all') {

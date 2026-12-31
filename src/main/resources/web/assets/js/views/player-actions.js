@@ -40,42 +40,21 @@ export function prettyItemId(id) {
 
 export function loadItemIndex() {
   if (!itemIndexPromise) {
-    itemIndexPromise = fetch('/icons/index.json', { credentials: 'same-origin' })
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error('Could not load the item index.');
-        }
-        return response.json();
-      })
+    itemIndexPromise = api.items()
       .then((data) => {
-        const files = Array.isArray(data?.files) ? data.files : [];
-        const items = files
-          .filter((file) => /^minecraft__[a-z0-9_]+\.png$/.test(file))
-          .map((file) => {
-            const base = file.slice('minecraft__'.length, -'.png'.length);
-            const id = `minecraft:${base}`;
-            return { id, file, label: prettyItemId(id) };
+        const list = Array.isArray(data?.items) ? data.items : [];
+        return list
+          .map((item) => {
+            const id = String(item?.id || '');
+            const base = id.replace(/^minecraft:/, '');
+            return {
+              id,
+              file: String(item?.file || `minecraft__${base}.png`),
+              label: String(item?.label || prettyItemId(id)),
+            };
           })
-          .filter((item) => item.id !== 'minecraft:air');
-        // Some items only have component-specific icon variants in the export
-        // (potions, enchanted books, stews). Keep them searchable with a
-        // sensible base icon until a component-specific variant applies.
-        const fallbackIcons = {
-          enchanted_book: 'minecraft__book.png',
-          potion: 'minecraft__glass_bottle.png',
-          splash_potion: 'minecraft__glass_bottle.png',
-          lingering_potion: 'minecraft__glass_bottle.png',
-          tipped_arrow: 'minecraft__arrow.png',
-          suspicious_stew: 'minecraft__mushroom_stew.png',
-        };
-        const present = new Set(items.map((item) => item.id));
-        for (const [base, file] of Object.entries(fallbackIcons)) {
-          const id = `minecraft:${base}`;
-          if (!present.has(id) && files.includes(file)) {
-            items.push({ id, file, label: prettyItemId(id) });
-          }
-        }
-        return items.sort((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
+          .filter((item) => item.id && item.id !== 'minecraft:air')
+          .sort((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
       })
       .catch((error) => {
         itemIndexPromise = null;

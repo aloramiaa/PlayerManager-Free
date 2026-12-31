@@ -65,6 +65,10 @@
   --tabbar-height: 62px;
 }
 
+img[src^="/icons/"] {
+  image-rendering: pixelated;
+}
+
 *,
 *::before,
 *::after {

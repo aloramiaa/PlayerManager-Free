@@ -72,7 +72,7 @@ function slotDescription(tab, slot) {
 
 function iconUrl(file) {
   if (!file) {
-    return '/icons/minecraft__barrier.png';
+    return '/assets/item-placeholder.svg';
   }
   return `/icons/${encodeURIComponent(file)}`;
 }

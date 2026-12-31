@@ -12,6 +12,23 @@ import { mountReports } from './views/reports.js';
 import { mountLive } from './views/live.js';
 import { mountSecurity } from './views/security.js';
 
+const ITEM_PLACEHOLDER = '/assets/item-placeholder.svg';
+
+// Item icons are extracted at runtime. Until the extraction finishes (or if a
+// specific icon is unavailable), swap failed /icons/* images for our own
+// placeholder sprite. Error events do not bubble, so listen in capture phase.
+document.addEventListener('error', (event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLImageElement) || target.dataset.fallbackApplied === 'true') {
+    return;
+  }
+  const source = target.getAttribute('src') || '';
+  if (source.startsWith('/icons/')) {
+    target.dataset.fallbackApplied = 'true';
+    target.src = ITEM_PLACEHOLDER;
+  }
+}, true);
+
 const appRoot = document.getElementById('app');
 
 const NAV_ITEMS = [

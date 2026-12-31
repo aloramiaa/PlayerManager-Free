@@ -1,11 +1,15 @@
 package dev.aloramia.playermanager.web;
 
+import dev.aloramia.playermanager.actions.ActionRules;
 import dev.aloramia.playermanager.actions.ActionService;
 import dev.aloramia.playermanager.actions.ActionService.ActionOutcome;
 import dev.aloramia.playermanager.actions.ActionService.ContextResult;
 import dev.aloramia.playermanager.actions.ActionService.PendingView;
+import org.bukkit.Material;
+import org.bukkit.Registry;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +49,7 @@ public final class ActionRoutes {
     }
 
     public void register(Router router) {
+        router.get("/api/items", true, this::items);
         router.get("/api/players/{uuid}/actions", true, this::context);
 
         router.post("/api/players/{uuid}/actions/message", true, this::message);
@@ -66,6 +71,27 @@ public final class ActionRoutes {
         router.post("/api/players/{uuid}/backups/{id}/restore", true, this::restoreBackup);
 
         router.delete("/api/actions/pending/{id}", true, this::cancelPending);
+    }
+
+    private Response items(RequestContext context) {
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (Material material : Registry.MATERIAL) {
+            if (material == null || material.isAir() || !material.isItem() || material.isLegacy()
+                    || material.getKey() == null) {
+                continue;
+            }
+            String id = material.getKey().toString();
+            String base = material.getKey().getKey();
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("id", id);
+            entry.put("label", ActionRules.prettyKey(id));
+            entry.put("file", "minecraft__" + base + ".png");
+            items.add(entry);
+        }
+        items.sort(Comparator.comparing((Map<String, Object> item) -> String.valueOf(item.get("label")),
+                        String.CASE_INSENSITIVE_ORDER)
+                .thenComparing(item -> String.valueOf(item.get("id"))));
+        return Response.json(200, Map.of("items", items));
     }
 
     private Response backups(RequestContext context) {

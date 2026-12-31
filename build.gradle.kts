@@ -9,8 +9,6 @@ group = providers.gradleProperty("group").get()
 version = providers.gradleProperty("version").get()
 
 val paperApiVersion = providers.gradleProperty("paperApiVersion").get()
-val iconSourceDir = layout.projectDirectory.dir("icon-exports-x32")
-val generatedIconIndexDir = layout.buildDirectory.dir("generated/icon-index")
 
 java {
     toolchain {
@@ -38,39 +36,9 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
-val generateIconIndex by tasks.registering {
-    description = "Builds the icon lookup index from the exported item PNGs."
-    inputs.dir(iconSourceDir)
-    outputs.dir(generatedIconIndexDir)
-
-    doLast {
-        val iconFiles = iconSourceDir.asFile.listFiles { file -> file.isFile && file.extension == "png" }
-            ?.sortedBy { it.name }
-            ?: emptyList()
-        val escapedNames = iconFiles.joinToString(",\n") { file ->
-            "    \"" + file.name.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
-        }
-        val json = "{\n  \"count\": ${iconFiles.size},\n  \"files\": [\n$escapedNames\n  ]\n}\n"
-        val output = generatedIconIndexDir.get().file("web/icons/index.json").asFile
-        output.parentFile.mkdirs()
-        output.writeText(json)
-    }
-}
-
-sourceSets {
-    main {
-        resources.srcDir(generatedIconIndexDir)
-    }
-}
-
 tasks.processResources {
-    dependsOn(generateIconIndex)
     // Track the version so a version bump alone re-runs resource expansion.
     inputs.property("pluginVersion", project.version)
-
-    from(iconSourceDir) {
-        into("web/icons")
-    }
 
     filesMatching("paper-plugin.yml") {
         expand("version" to project.version)

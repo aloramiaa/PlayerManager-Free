@@ -17,6 +17,14 @@ web:
   # derive it from bind and port.
   public-url: ""
 
+# Item icons are extracted at runtime from the official Minecraft client jar
+# (the same approach BlueMap uses), so the plugin no longer bundles Mojang
+# textures. Set accept-download to true only if you accept the Minecraft EULA
+# (https://aka.ms/MinecraftEULA). While it is false the plugin will not enable
+# and the web panel will not start.
+assets:
+  accept-download: false
+
 skins:
   # Fetch and cache player skins for heads and the 3D model. Skins are looked
   # up from Mojang only on online-mode servers.

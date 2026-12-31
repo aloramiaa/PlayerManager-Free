@@ -2,6 +2,9 @@ package dev.aloramia.playermanager;
 
 import com.mojang.brigadier.tree.LiteralCommandNode;
 import dev.aloramia.playermanager.actions.ActionListener;
+import dev.aloramia.playermanager.assets.AssetService;
+import dev.aloramia.playermanager.assets.IconCatalog;
+import dev.aloramia.playermanager.assets.PotionColors;
 import dev.aloramia.playermanager.console.ConsoleBranding;
 import dev.aloramia.playermanager.actions.ActionService;
 import dev.aloramia.playermanager.actions.PendingActionService;
@@ -89,6 +92,7 @@ public final class PlayerManagerPlugin extends JavaPlugin {
     private ApiRoutes apiRoutes;
     private ApiTokenService apiTokenService;
     private WebServer webServer;
+    private AssetService assetService;
     private BukkitTask maintenanceTask;
     private UpdateService updateService;
 
@@ -99,6 +103,12 @@ public final class PlayerManagerPlugin extends JavaPlugin {
             pluginConfig = PluginConfig.from(getConfig());
         } catch (IllegalArgumentException e) {
             getLogger().severe("Invalid configuration: " + e.getMessage());
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+
+        if (!pluginConfig.assetsAcceptDownload()) {
+            logAssetGateGuidance();
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
@@ -177,7 +187,10 @@ public final class PlayerManagerPlugin extends JavaPlugin {
         new ReportRoutes(reportService).register(router);
         new LiveRoutes(chatService, this, pluginConfig).register(router);
 
-        webServer = new WebServer(pluginConfig.bindAddress(), pluginConfig.port(), router, getLogger());
+        assetService = new AssetService(getDataFolder().toPath(), getServer().getMinecraftVersion(),
+                PotionColors.capture(), getLogger());
+        webServer = new WebServer(pluginConfig.bindAddress(), pluginConfig.port(), router,
+                assetService.iconsDir(), getLogger());
         try {
             webServer.start();
         } catch (IOException e) {
@@ -189,6 +202,7 @@ public final class PlayerManagerPlugin extends JavaPlugin {
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
+        assetService.start();
 
         playerDirectory.start();
         statusService.start();
@@ -206,8 +220,25 @@ public final class PlayerManagerPlugin extends JavaPlugin {
         getServer().getScheduler().runTaskLaterAsynchronously(this, updateService::start, 20L * 3);
     }
 
+    private void logAssetGateGuidance() {
+        getLogger().warning("PlayerManager-Free is disabled: item icons require accepting the Minecraft EULA.");
+        getLogger().warning("The plugin no longer bundles Minecraft icon textures. Like BlueMap, it downloads the "
+                + "official Minecraft client jar for this server version from Mojang and extracts item icons locally.");
+        getLogger().warning("To enable it, open plugins/PlayerManager-Free/config.yml and set:");
+        getLogger().warning("  assets:");
+        getLogger().warning("    accept-download: true");
+        getLogger().warning("Setting accept-download to true confirms that you accept the Minecraft EULA: "
+                + "https://aka.ms/MinecraftEULA");
+        getLogger().warning("Upgrading from 1.3.0 or earlier? Your existing config.yml has no assets: section, so it "
+                + "defaults to false. Add the two lines above and restart the server.");
+        getLogger().warning("The web panel did not start and no other PlayerManager-Free services are running.");
+        getLogger().warning("Offline server? You can place the client jar at plugins/PlayerManager-Free/assets/clients/"
+                + "client-" + getServer().getMinecraftVersion() + ".jar (accept-download: true is still required).");
+    }
+
     @Override
     public void onDisable() {
+        IconCatalog.clear();
         if (updateService != null) {
             // Final chance to install a staged update before the JVM exits.
             updateService.applyStagedOnShutdown();
