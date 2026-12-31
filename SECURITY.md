@@ -38,7 +38,7 @@ expose it:
 - **Panel accounts ≠ Minecraft accounts.** Access to the panel is a staff
   decision, enforced per endpoint on the server.
 
-## What's in place (1.3.0)
+## What's in place (1.3.1)
 
 - One-time console setup code; no default credentials; the code dies after
   first use.
@@ -76,6 +76,15 @@ expose it:
 - Audit export is permission-gated and capped at 10,000 rows.
 - Skin fetches locked to `https://*.minecraft.net`, no redirects, 512 KB cap,
   image dimension validation, per-player failure backoff.
+- Runtime item icons require the explicit `assets.accept-download` config
+  gate: while false the plugin disables itself before starting the web
+  server or any other service. Downloads come from Mojang over HTTPS and are
+  checked against the manifest's size and SHA-1 before use; extraction
+  publishes atomically through a staging directory. `/icons/*` accepts only
+  single-segment filenames contained in the runtime icons directory (404 on
+  traversal, NUL bytes or missing files). No Mojang textures are bundled in
+  the repository or jar; the owner-provided client jar escape hatch still
+  requires the config gate.
 - Mutes enforced on chat **and** private-message commands; join bans checked
   pre-login against UUID-keyed profile bans and observed-address IP bans.
 - Destructive actions are audited (append-only) and backed up before they run;

@@ -19,6 +19,16 @@ By design. Panel access is a staff concern, not a player concern. You get one
 owner account (created with the one-time setup code) plus as many staff
 accounts and roles as you want.
 
+**Why did the plugin disable itself after updating?**
+Since v1.3.1 item icons are extracted at runtime from Mojang's client jar instead of being bundled, behind an explicit EULA gate. Existing `config.yml` files have no `assets:` section, so `assets.accept-download` defaults to `false` and the plugin refuses to enable (the web panel does not start either). Add this to `config.yml`, confirm you accept the [Minecraft EULA](https://aka.ms/MinecraftEULA), and restart:
+
+```yaml
+assets:
+  accept-download: true
+```
+
+On first start with the gate open, the plugin downloads the client jar (~50 MB) from Mojang over HTTPS, verifies its size and SHA-1, and extracts icons in the background. Offline servers can pre-place `assets/clients/client-<version>.jar`; the gate still applies. If the download fails, the panel keeps running with placeholder icons and the console logs the hosts to allowlist.
+
 **Will it slow my server down?**
 No. SQLite runs in WAL mode with a single serialized writer, status snapshots
 are captured once per second on the main thread, playtime checkpoints and
@@ -110,9 +120,12 @@ game mode, vitals, inventory/ender chest contents (serialized `ItemStack`s),
 active effects, statistics and completed advancements. Nothing else.
 
 **Does the panel phone home?**
-No. The only outbound request the plugin can make is the Discord webhook you
-explicitly configure. Skin fetches go to `*.minecraft.net` only, and only on
-online-mode servers.
+No telemetry, analytics or license checks. Outbound requests are only what
+you enable: the GitHub release check (self-update, on by default), the
+Minecraft client jar download from `piston-meta.mojang.com` /
+`piston-data.mojang.com` for icon extraction (only when
+`assets.accept-download: true`), Discord webhook alerts if configured, and
+skin fetches to `*.minecraft.net` on online-mode servers.
 
 ## Compatibility
 

@@ -30,15 +30,16 @@
 
 Running a server means, eventually, needing to know what a player did, fix what they broke, or deal with them. The usual options are all bad: hand-editing `.dat` files and praying you don't corrupt an inventory; spinning up a Node panel with its own database and a support Discord full of *"port already in use"*; or paying a subscription for moderation and logs.
 
-**PlayerManager-Free** is one jar. Drop it in `plugins/`, restart Paper, and a full panel — dashboard, moderation, inventory editor, statistics, staff accounts, live chat, console, reports — is served straight from the plugin. No Node. No CDN. No telemetry. No external requests at runtime (the optional Discord webhook is the only outbound call, and only if you turn it on).
+**PlayerManager-Free** is one jar. Drop it in `plugins/`, restart Paper, and a full panel — dashboard, moderation, inventory editor, statistics, staff accounts, live chat, console, reports — is served straight from the plugin. No Node. No CDN. No telemetry. No bundled Minecraft textures: like BlueMap, it extracts item icons at runtime from Mojang's official client jar after you opt in to the Minecraft EULA (`assets.accept-download: true`).
 
 It never touches `.dat` files either. Every change goes through the Paper API on the main thread; changes for offline players queue up and replay the tick they join; destructive actions write a backup snapshot first.
 
 ## Quick start
 
 1. Grab the jar from the [latest release](https://github.com/aloramiaa/PlayerManager-Free/releases) (or [build it](docs/BUILDING.md)).
-2. Put it in `plugins/` and restart Paper **26.3** on **Java 25**.
-3. Open the URL the console prints, enter the one-time setup code, pick your owner account.
+2. Put it in `plugins/` and start Paper **26.3** on **Java 25**. The first start writes `config.yml` and disables the plugin until you accept the [Minecraft EULA](https://aka.ms/MinecraftEULA) by setting `assets.accept-download: true` (the console prints the exact block to add).
+3. Restart Paper. On first start with the gate open the plugin downloads the official client jar (~50 MB) from Mojang and extracts item icons in the background; offline servers can pre-place `assets/clients/client-<version>.jar`.
+4. Open the URL the console prints, enter the one-time setup code, pick your owner account.
 
 ```text
 [PlayerManager-Free]  Panel: http://localhost:8080
@@ -82,13 +83,13 @@ The [panel tour](docs/PANEL-TOUR.md) walks through every screen with what to not
 
 ## Under the hood
 
-One plugin, one SQLite database (WAL, versioned migrations, serialized writer), one JDK `HttpServer` on virtual threads, and a plain-ES-module frontend packaged inside the jar — no build step, no CDN, no Node. Main-thread dispatch with hard 10-second timeouts so a stuck request never wedges the server. 1,920 item icons, the Inter font and the 3D viewer (skinview3d/Three.js, MIT) are all bundled.
+One plugin, one SQLite database (WAL, versioned migrations, serialized writer), one JDK `HttpServer` on virtual threads, and a plain-ES-module frontend packaged inside the jar — no build step, no CDN, no Node. Main-thread dispatch with hard 10-second timeouts so a stuck request never wedges the server. The Inter font and the 3D viewer (skinview3d/Three.js, MIT) are bundled; Minecraft item icons are not — the plugin extracts them at runtime from the official client jar after an explicit EULA gate, with no Mojang textures shipped in the repository or jar.
 
 Details: [Building from source](docs/BUILDING.md) covers layout, tests and the local test server.
 
 ## Security, in one breath
 
-One-time setup code; PBKDF2 (600k iterations); hashed session tokens in `HttpOnly`/`SameSite=Strict` cookies; constant-time CSRF on every cookie-authenticated mutation; strict CSP and hardened response headers; rate-limited logins; per-endpoint server-side permissions (hiding a button is never the boundary); a protected owner account; scoped bearer tokens with last-use tracking; an owner-only security page to audit and revoke sessions; validated, bounded input everywhere; parameterized SQL; skin fetches locked to `*.minecraft.net`. The full model and how to report vulnerabilities: [SECURITY.md](SECURITY.md).
+One-time setup code; PBKDF2 (600k iterations); hashed session tokens in `HttpOnly`/`SameSite=Strict` cookies; constant-time CSRF on every cookie-authenticated mutation; strict CSP and hardened response headers; rate-limited logins; per-endpoint server-side permissions (hiding a button is never the boundary); a protected owner account; scoped bearer tokens with last-use tracking; an owner-only security page to audit and revoke sessions; validated, bounded input everywhere; parameterized SQL; skin fetches locked to `*.minecraft.net`; icon downloads verified by size and SHA-1 with contained runtime paths. The full model and how to report vulnerabilities: [SECURITY.md](SECURITY.md).
 
 ## Docs
 
@@ -121,6 +122,7 @@ One-time setup code; PBKDF2 (600k iterations); hashed session tokens in `HttpOnl
 | `v1.2.0` | **Self-update & terminal overhaul** — startup update checker with verified downloads and safe jar swapping, `/playermanager update`, ember console banner with staged reveal |
 | `v1.2.1` | **Renderer polish** — HiDPI-sharp 3D model, soft ground shadow, offscreen render pausing |
 | `v1.3.0` | **Control & insight** — backup restore from the profile, scoped API tokens, owner security page (sessions + failed sign-ins), live activity feed, 30-day playtime chart, quick-fill reason chips, audit CSV/JSON export, chat history search, command palette, grouped permission picker, PWA install |
+| `v1.3.1` | **Runtime icons & EULA gate** — all Mojang texture assets removed from repo/jar; item icons extracted at runtime from the official client jar (verified download, atomic publish, offline jar escape hatch); hard `assets.accept-download` gate disables the plugin and web panel until accepted; server-driven item catalog (`GET /api/items`), pixelated 16×16 icons with placeholder fallback |
 
 Ideas for what's next? [Open an issue](https://github.com/aloramiaa/PlayerManager-Free/issues).
 

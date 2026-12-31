@@ -12,6 +12,9 @@ web:
   secure-cookies: false
   public-url: ""
 
+assets:
+  accept-download: false
+
 skins:
   enabled: true
   cache-hours: 24
@@ -41,6 +44,39 @@ backups:
 | `session-hours` | `12` | How long a panel login stays valid (minimum 1). Sessions are sliding: activity keeps them alive up to the limit. |
 | `secure-cookies` | `false` | Add `Secure` to the session cookie. Set `true` when the panel is served over HTTPS. |
 | `public-url` | `""` | Optional external address shown in the console banner and `/playermanager`. Leave empty to derive it from `bind` + `port`. |
+
+## `assets`
+
+| Key | Default | Notes |
+| --- | --- | --- |
+| `accept-download` | `false` | Hard EULA gate for item icons. The plugin does not bundle Minecraft icon textures; it extracts them at runtime from the official client jar for your server version (the same approach BlueMap uses). Set this to `true` only if you accept the [Minecraft EULA](https://aka.ms/MinecraftEULA). |
+
+**While `accept-download` is `false` the plugin does not enable.** The web
+panel does not start, no listener runs, and the only things that happen are
+reading `config.yml`, printing guidance to the console, and disabling the
+plugin. Existing configs created by v1.3.0 or earlier have no `assets:`
+section, so they default to `false` after an upgrade — add the two lines
+below and restart:
+
+```yaml
+assets:
+  accept-download: true
+```
+
+When enabled, the first startup (and the first startup after a Minecraft
+version change) downloads the client jar from Mojang over HTTPS
+(`piston-meta.mojang.com` / `piston-data.mojang.com`), verifies its size and
+SHA-1, extracts flat 16×16 item icons into `plugins/PlayerManager-Free/assets/icons/`,
+and publishes them with an index. The web server starts immediately while
+extraction runs in the background; missing icons show a placeholder until it
+finishes. No textures are redistributed in the plugin jar.
+
+Offline server? Drop the official client jar at
+`plugins/PlayerManager-Free/assets/clients/client-<version>.jar` (for example
+`client-26.3.jar`) before starting. `accept-download: true` is still required.
+Extraction failures are logged with the hosts to allow and a retry hint; the
+panel keeps running with placeholder icons. If a download fails, delete the
+partial `.jar.tmp-*` file or just restart and retry.
 
 ## `skins`
 

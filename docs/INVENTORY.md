@@ -16,8 +16,10 @@ Empty slots render as dark slots; hovering an editable empty slot shows a `+`.
 
 ## What you see per item
 
-Bundled icons (1,920 items, packaged in the jar) plus hover details built from
-the Paper data-component API: material key, custom name (italic), amount,
+Item icons extracted at runtime from the official Minecraft client jar (see
+[Item icons and the EULA](INSTALLATION.md#item-icons-and-the-eula); the jar
+no longer bundles Mojang textures), plus hover details built from the Paper
+data-component API: material key, custom name (italic), amount,
 durability remaining, enchantments and stored enchantments, armor trim
 (pattern + material), potion type, unbreakable flag, and **shulker box
 contents** — all 27 nested slots previewed inside the slot dialog, with a
@@ -26,8 +28,10 @@ armor carries a trim dot.
 
 ## Editing
 
-- **Set / clear a slot** — click it, pick an item from the bundled catalog
-  (searchable), set amount, enchantments, trim; place or clear.
+- **Set / clear a slot** — click it, pick an item from the server's item
+  catalog (`GET /api/items`, searchable), set amount, enchantments, trim;
+  place or clear. Missing icons fall back to the plugin's own placeholder
+  sprite until icon extraction finishes.
 - **Enchantment editing** — per-slot enchantment rows with level inputs,
   validated against the item type and the server's registry (including
   `stored_enchantments` on books), max 8 enchantments, levels 1–255.
@@ -51,7 +55,9 @@ audit pipeline as every other action.
   tab is `empty`.
 
 Snapshots are plain serialized `ItemStack`s in SQLite — corrupt or missing
-data degrades to an empty preview, never a crash.
+data degrades to an empty preview, never a crash. Icons are served from
+`/icons/*` out of the runtime assets directory (single-segment names only,
+404 when missing) with `image-rendering: pixelated` for crisp 16×16 art.
 
 ## 3D model
 

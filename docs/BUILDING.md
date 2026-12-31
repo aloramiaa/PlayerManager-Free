@@ -14,8 +14,9 @@
 ```
 
 The artifact is `build/libs/PlayerManager-Free-<version>.jar` — a single
-self-contained jar (SQLite driver, Gson, the web panel, icons and fonts are
-all shaded in).
+self-contained jar (SQLite driver, Gson, the web panel and font are shaded
+in). Minecraft item icons are not bundled; the plugin extracts them at
+runtime from the official client jar (see [Item icons and the EULA](INSTALLATION.md#item-icons-and-the-eula)).
 
 ## Project layout
 
@@ -23,6 +24,7 @@ all shaded in).
 src/main/java/dev/aloramia/playermanager/
 ├── PlayerManagerPlugin.java   lifecycle, wiring, schedulers, commands
 ├── actions/                   action rules, service, pending queue, backups, join listener
+├── assets/                    runtime icon extraction, client jar download, tints, icon catalog
 ├── auth/                      accounts, PBKDF2, sessions, setup codes, rate limiting, staff
 ├── config/                    config.yml parsing + validation
 ├── db/                        SQLite (WAL), serialized access, versioned migrations
@@ -43,18 +45,19 @@ src/main/resources/
 ├── config.yml                 defaults, written on first start
 └── paper-plugin.yml           plugin metadata
 
-icon-exports-x32/              1,920 item icons (32px) packaged into the jar with a generated index
 scripts/test-server.sh         local Paper test server helper
 ```
 
 ## Tests
 
 `./gradlew test` runs the JUnit 5 suite — hashing, sessions, setup codes,
-rate limiting, migrations, skin URL validation, moderation rules, action
+rate limiting, migrations, skin URL validation, icon extraction (models,
+tints, special models, potion variants), asset download/verification/index
+reuse, icon route containment, config defaults, moderation rules, action
 rules/queue/backups, inventory rules/snapshots, stats rules/snapshots, chat
 retention and sanitizing, staff protection, permissions. The suite is
-designed to run without a server: pure rules and real temp-file SQLite
-databases.
+designed to run without a server: pure rules, in-memory HTTP fixtures and
+real temp-file SQLite databases.
 
 ## Local test server
 
@@ -69,6 +72,9 @@ disposable — everything lives in the git-ignored `.server/` directory.
 
 ## Vendored assets & licenses
 
+- **Minecraft item icons** — no Mojang texture assets are redistributed;
+  icons are extracted at runtime from the official client jar with the
+  user's explicit EULA acceptance (`assets.accept-download`)
 - **skinview3d** 3.4.2 (bundles Three.js 0.188.0) — MIT, notices in
   `src/main/resources/web/assets/vendor/`
 - **Inter** variable font — SIL Open Font License, license text bundled next

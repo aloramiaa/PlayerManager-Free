@@ -37,7 +37,7 @@ Public. Current session state:
 ```json
 {
   "setupRequired": false,
-  "version": "1.3.0",
+  "version": "1.3.1",
   "authenticated": true,
   "account": {
     "id": 1,
@@ -97,6 +97,34 @@ the owner account.
 
 `{ "enabled": true }` — toggles the server whitelist, publishes a
 `server.status` event. `204`.
+
+### `GET /api/items` 🔒
+
+Item catalog built live from the server's `Registry.MATERIAL` (non-air,
+item-only, non-legacy materials; there are no per-item permissions because
+this only lists materials). Returns:
+
+```json
+{
+  "items": [
+    { "id": "minecraft:diamond", "label": "Diamond", "file": "minecraft__diamond.png" }
+  ]
+}
+```
+
+Sorted case-insensitively by `label`, then `id`. `file` is the base icon
+name; component-specific variants (coloured potions) are selected
+server-side when rendering item descriptions. The pickers use this catalog
+instead of a static list.
+
+### Static icons
+
+`GET /icons/{file}` serves runtime-extracted item icons (PNG) from the
+plugin's assets directory. Single path segment only — nested paths,
+traversal and NUL bytes are rejected with `404`; missing files are `404`.
+Icons use `Cache-Control: public, max-age=86400`; `index.json` is `no-cache`.
+This route is public so the panel frontend can load icons without cookies;
+icons are not per-player data.
 
 ## Players
 

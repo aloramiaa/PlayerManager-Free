@@ -72,13 +72,33 @@ same generation the plugin targets. If a future release ever changes the
 target Minecraft version, it will be flagged in the release notes; pin with
 `auto-install: false` until you've read it.
 
+**Upgrading to v1.3.1 or later with auto-install enabled:** v1.3.1 moves
+Minecraft item icons to runtime extraction behind the hard
+`assets.accept-download` EULA gate. Your existing `config.yml` has no
+`assets:` section, so on the first start of the new version the plugin will
+disable itself (and the web panel will not start) until you add:
+
+```yaml
+assets:
+  accept-download: true
+```
+
+and restart. The console prints the same instructions. This is intentional —
+nothing else runs while the gate is closed. If you manage many servers and
+want to edit configs first, set `auto-install: false` before v1.3.1 ships.
+The installer itself still verifies the jar and never bricks the plugin; the
+gate only gates runtime startup after the new jar is installed.
+
 ### What the updater will never do
 
 - Run anything from the downloaded jar before you restart.
 - Install over a failed verification.
 - Delete the previous jar without keeping it as `.bak`.
-- Phase home, phone a license server, or track anything. The only network
-  call is the release check and the asset download you configured.
+- Phase home, phone a license server, or track anything. The updater's only
+  network calls are the release check and the jar download you configured.
+  (Separately, runtime icon extraction contacts Mojang only when
+  `assets.accept-download: true`; see
+  [Item icons and the EULA](INSTALLATION.md#item-icons-and-the-eula).)
 
 ## The console banner
 
