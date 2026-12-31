@@ -26,6 +26,13 @@
 
 ---
 
+> **⚠️ This plugin will not enable until you accept the [Minecraft EULA](https://aka.ms/MinecraftEULA).**
+> Since v1.3.1, item icons are extracted at runtime from the official Mojang client jar (like BlueMap) —
+> nothing Mojang-related is bundled, shipped or redistributed. You must set `assets.accept-download: true`
+> in `plugins/PlayerManager-Free/config.yml` (the console prints the exact block to add).
+> **No acceptance = no panel, no commands, no services — the plugin disables itself.**
+> If accepting the EULA is not acceptable for your server, do not install this plugin.
+
 ## Why this exists
 
 Running a server means, eventually, needing to know what a player did, fix what they broke, or deal with them. The usual options are all bad: hand-editing `.dat` files and praying you don't corrupt an inventory; spinning up a Node panel with its own database and a support Discord full of *"port already in use"*; or paying a subscription for moderation and logs.
