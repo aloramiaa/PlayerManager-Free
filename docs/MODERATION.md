@@ -57,6 +57,16 @@ Append-only. Every moderation action, player action, note add/remove,
 whitelist change and punishment revoke records actor, action name, target,
 detail (reason, ids, sanitized payloads) and timestamp. Filterable by target
 UUID/name and action, paginated. Nothing in the panel deletes audit rows.
+The log can be exported as CSV or JSON (`GET /api/audit/export`, ≤10,000
+rows) — same filters as the list view.
+
+## Reason templates
+
+Every punishment dialog ships quick-fill reason chips — Griefing,
+Hacking / X-ray, Spamming, Toxicity / harassment, Scamming, Unofficial
+client, Off-topic, Impersonation — so common reasons are one click instead
+of hand-typed. Chips only fill the reason box; the reason text can be edited
+freely before submitting.
 
 ## Whitelist
 

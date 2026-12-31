@@ -21,6 +21,7 @@ entry → backup where it matters.**
 | Wipe player data | `playermanager.actions.wipe` | requires typing the player's name to confirm | ✅ |
 | Reset statistics | `playermanager.actions.stats.reset` | zeroes every Paper statistic | ✅ |
 | Reset advancements | `playermanager.actions.advancements.reset` | revokes every awarded criterion | ✅ |
+| Restore from backup | `playermanager.actions.restore` | version-2 snapshot | ✅ (replays on join) |
 
 Queued offline actions can be cancelled from the profile until they replay
 (`DELETE /api/actions/pending/{id}`, permission of the underlying action).
@@ -64,8 +65,34 @@ active effects, statistics and completed advancements.
 - If the snapshot write fails, the action fails too — nothing changes without
   a way back.
 
-Restoring a snapshot is currently manual (it sits next to `data.db` as
-`<uuid>-<id>.json.gz`); one-click restore is planned, not shipped.
+## Restoring a backup
+
+One-click restore is built in. Anyone holding `playermanager.actions.restore`
+can open the **Backups** panel on the player profile, see every snapshot
+taken for that player (wipes, stats resets, advancement resets, and earlier
+restores) and click **Restore**.
+
+- A fresh pre-restore backup is written **first** — the restore itself is
+  undoable.
+- The snapshot (version 2) is applied on the main thread: inventory, armor,
+  off-hand, ender chest, game mode, position, vitals (health, hunger,
+  saturation, exhaustion, XP level), potion effects, advancements (all
+  criteria are awarded, not just the root) and the kills/deaths statistics.
+- Aggregate per-material counters — blocks mined, distance travelled, items
+  used/picked up, mob kills — are spread across thousands of statistics that
+  the server API cannot write back individually, so they are intentionally
+  left untouched. This is the one part of a wipe that is not reversible.
+- Online players restore immediately; offline players queue and replay on
+  next join, like every other action. Restores are audited (`restore`) and
+  backed up like everything else.
+- Aggregate retention is configurable at `backups.retention-days`
+  (default 30 — older backups and their files are pruned at startup;
+  `0` keeps everything).
+
+The restore endpoint lives at `POST /api/players/{uuid}/backups/{id}/restore`
+and requires the snapshot to be a readable, version-2 file; anything else is
+rejected with `backup_invalid` / `backup_unsupported` rather than applied
+partially.
 
 ## Resets
 

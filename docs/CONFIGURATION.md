@@ -27,6 +27,9 @@ chat:
 
 console:
   enabled: true
+
+backups:
+  retention-days: 30
 ```
 
 ## `web`
@@ -86,6 +89,17 @@ whatever arrives).
 When enabled, sending still requires the `playermanager.console` permission,
 commands run on the Paper main thread with a 10-second timeout, and every
 send is visible to whoever is at the console.
+
+## `backups`
+
+| Key | Default | Notes |
+| --- | --- | --- |
+| `retention-days` | `30` | Backups older than this are deleted — file and row — at startup. `0` keeps everything. Clamped to 0–365. |
+
+Backups are the gzipped JSON snapshots written before every destructive
+action (wipe, stats/advancements reset, and before restores). Rows stay
+useful even to a restore tool — `hasFile: false` means the file vanished
+(moved, deleted, or never written) while the row survived.
 
 ## `updates`
 

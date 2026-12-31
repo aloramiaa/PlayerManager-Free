@@ -26,6 +26,12 @@ editing an account. Permission changes take effect on the account's **next
 panel request** — sessions resolve their role's permissions live, so demoting
 someone is immediate in practice.
 
+The role dialog has two ways to grant permissions: a **grouped picker**
+(checkboxes organized by area, with the raw key under each label — disabled
+entries are permissions you do not hold yourself, so you cannot grant what
+you do not have) and an **Advanced** mode for pasting a comma-separated list.
+The same picker feeds the token scope selector.
+
 Role names: 1–32 characters, letters/numbers/spaces/dots/dashes/underscores.
 The name **`owner` is reserved** — the owner permission set is hardcoded to
 `*` and cannot be handed out through a role.
@@ -55,7 +61,8 @@ audit, punishments, notes, IPs), `.kick`, `.warn`, `.mute`, `.ban`, `.ipban`,
 
 **Player actions** — `playermanager.actions.message`, `.teleport`,
 `.gamemode`, `.kill`, `.heal`, `.feed`, `.give`, `.effects`, `.vitals`,
-`.inventory`, `.wipe`, `.stats.reset`, `.advancements.reset`
+`.inventory`, `.wipe`, `.stats.reset`, `.advancements.reset`, `.restore`
+(read/apply backups)
 
 **Inventory** — `playermanager.inventory.view`, `playermanager.inventory.edit`
 
@@ -85,3 +92,15 @@ Random 32-byte token in an `HttpOnly`, `SameSite=Strict` cookie (`Secure` when
 configured); only the SHA-256 hash is stored. Lifetime is `web.session-hours`
 (default 12, sliding). A password change kills every other session for that
 account. Logout deletes the session row and closes its live SSE streams.
+
+The owner can see every live session (device, IP, last seen, expiry; their
+own marked) and revoke any of them on the **Security** page, along with the
+tail of failed sign-in attempts.
+
+## API tokens
+
+Panel integrations can authenticate with bearer tokens instead of a session
+— same permission model, scoped to a subset of the creator's role. Managed
+on the **Staff** page or over `/api/tokens`; see
+[API tokens](API-TOKENS.md). Tokens are not sessions: they carry no CSRF,
+cannot change your password, and can never exceed the creator's permissions.

@@ -49,15 +49,18 @@ No default credentials exist, and the code dies the moment the owner account doe
 
 ## What you get
 
-- **Dashboard** — live TPS, uptime, build, slots, peak players, online roster with ping and playtime.
+- **Dashboard** — live TPS, uptime, build, slots, peak players, online roster with ping and playtime, and a live **Recent activity** feed of the audit log.
 - **Players** — searchable directory with live counts per filter (All / Online / Offline / Banned / Whitelisted / Operators) and full profiles.
-- **Moderation** — kick, warn, mute, temp ban, permanent ban, IP ban. Mandatory reasons, expiry, revocation, an append-only audit log, staff notes, whitelist control. Mutes block chat *and* private messages. Bans are UUID-keyed so renames can't dodge them.
-- **Player actions** — message, teleport, gamemode, heal, feed, give, effects, vitals, clear inventory, wipe, reset stats, reset advancements. Offline players queue everything (except kill) and replay in order on join — with cancel buttons and visible outcomes.
+- **Moderation** — kick, warn, mute, temp ban, permanent ban, IP ban. Mandatory reasons with quick-fill chips, expiry, revocation, an append-only audit log with **CSV/JSON export**, staff notes, whitelist control. Mutes block chat *and* private messages. Bans are UUID-keyed so renames can't dodge them.
+- **Player actions** — message, teleport, gamemode, heal, feed, give, effects, vitals, clear inventory, wipe, reset stats, reset advancements. Offline players queue everything (except kill) and replay in order on join — with cancel buttons and visible outcomes. **One-click backup restore**: every destructive action snapshots first, and you can roll back inventory, ender chest, position, vitals, effects, advancements and K/D from the profile.
 - **Inventory editor** — all four tabs, rich hover details, enchantments, armor trims, shulker previews, search & replace, and a rotatable 3D skin model. Offline players: last snapshot with queued edits overlaid.
-- **Statistics** — kills, K/D, distance, blocks, items, position, world spawn, advancement history, and nine leaderboards with sensible tie-breaking.
-- **Live chat & console** — chat streamed over SSE (persisted across restarts) plus a permission-gated console sender with a config kill switch.
+- **Statistics** — kills, K/D, distance, blocks, items, position, world spawn, advancement history, a **30-day playtime chart**, and nine leaderboards with sensible tie-breaking.
+- **Live chat & console** — chat streamed over SSE (persisted across restarts, **searchable**) plus a permission-gated console sender with a config kill switch.
 - **Reports** — players file `/report <player> <reason>` in-game; staff triage an inbox with one-click resolve. Optional Discord alerts for reports and bans.
-- **Staff** — multiple panel logins with custom roles and granular permissions. The owner account is untouchable by staff management, by design.
+- **Staff** — multiple panel logins with custom roles and granular permissions (grouped picker or advanced paste). The owner account is untouchable by staff management, by design.
+- **API tokens** — scoped bearer tokens for scripts and integrations; raw token shown once, revocable anytime, last-use tracked.
+- **Security page** — every live session at a glance (revoke the ones that aren't you) plus the failed sign-in tail. Owner-only.
+- **Command palette** — `Ctrl/Cmd+K` to jump anywhere or find a player instantly.
 - **Mobile** — bottom tab bar, card layouts, bottom-sheet dialogs. Built phone-first, not squeezed.
 - **Self-update** — checks GitHub Releases on startup, verifies the download, and installs the new jar for you (one restart to finish). `/playermanager update` checks on demand.
 - **A console worth looking at** — ember-gradient wordmark, live panel URL and setup code, colored only in real terminals.
@@ -85,7 +88,7 @@ Details: [Building from source](docs/BUILDING.md) covers layout, tests and the l
 
 ## Security, in one breath
 
-One-time setup code; PBKDF2 (600k iterations); hashed session tokens in `HttpOnly`/`SameSite=Strict` cookies; constant-time CSRF on every mutation; strict CSP and hardened response headers; rate-limited logins; per-endpoint server-side permissions (hiding a button is never the boundary); a protected owner account; validated, bounded input everywhere; parameterized SQL; skin fetches locked to `*.minecraft.net`. The full model and how to report vulnerabilities: [SECURITY.md](SECURITY.md).
+One-time setup code; PBKDF2 (600k iterations); hashed session tokens in `HttpOnly`/`SameSite=Strict` cookies; constant-time CSRF on every cookie-authenticated mutation; strict CSP and hardened response headers; rate-limited logins; per-endpoint server-side permissions (hiding a button is never the boundary); a protected owner account; scoped bearer tokens with last-use tracking; an owner-only security page to audit and revoke sessions; validated, bounded input everywhere; parameterized SQL; skin fetches locked to `*.minecraft.net`. The full model and how to report vulnerabilities: [SECURITY.md](SECURITY.md).
 
 ## Docs
 
@@ -103,6 +106,7 @@ One-time setup code; PBKDF2 (600k iterations); hashed session tokens in `HttpOnl
 | [Reports & Discord](docs/REPORTS-AND-DISCORD.md) | `/report`, inbox, webhook alerts |
 | [Updates & console](docs/UPDATES.md) | Self-update flow, `/playermanager update`, startup banner |
 | [HTTP API](docs/API.md) | Full endpoint reference |
+| [API tokens](docs/API-TOKENS.md) | Bearer tokens for scripts: scopes, rotation, hygiene |
 | [Building from source](docs/BUILDING.md) | Gradle, tests, test server |
 | [FAQ](docs/FAQ.md) | The questions people actually ask |
 
@@ -116,6 +120,7 @@ One-time setup code; PBKDF2 (600k iterations); hashed session tokens in `HttpOnl
 | `v1.1.1` | **Security & bug-fix audit** — permission-gated sensitive reads, owner-account protection, reserved `owner` role, role-rename integrity, mute bypass closed, `console.enabled` kill switch, bounded chat + history retention, Discord payload escaping, hardened headers, docs suite |
 | `v1.2.0` | **Self-update & terminal overhaul** — startup update checker with verified downloads and safe jar swapping, `/playermanager update`, ember console banner with staged reveal |
 | `v1.2.1` | **Renderer polish** — HiDPI-sharp 3D model, soft ground shadow, offscreen render pausing |
+| `v1.3.0` | **Control & insight** — backup restore from the profile, scoped API tokens, owner security page (sessions + failed sign-ins), live activity feed, 30-day playtime chart, quick-fill reason chips, audit CSV/JSON export, chat history search, command palette, grouped permission picker, PWA install |
 
 Ideas for what's next? [Open an issue](https://github.com/aloramiaa/PlayerManager-Free/issues).
 

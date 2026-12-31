@@ -18,6 +18,7 @@ straight to a feature if you already know what you're looking for.
 | [Reports & Discord](REPORTS-AND-DISCORD.md) | `/report`, the inbox, webhook alerts |
 | [Updates & console](UPDATES.md) | Self-update flow, `/playermanager update`, the startup banner |
 | [HTTP API](API.md) | Full endpoint reference with auth, CSRF, errors and examples |
+| [API tokens](API-TOKENS.md) | Bearer tokens for scripts: scopes, rotation and hygiene |
 | [Building from source](BUILDING.md) | Gradle, the test suite, the local test server, project layout |
 | [FAQ](FAQ.md) | The questions people actually ask |
 

@@ -78,16 +78,19 @@ tick they join, in the order you issued them. Only **kill** requires online.
 The profile shows the queue, and you can cancel queued actions.
 
 **Can I undo a wipe?**
-The plugin writes a full snapshot (inventory, ender chest, effects, position,
-vitals, stats, advancements) to `backups/` *before* any destructive action —
-wipe, stats reset, advancement reset. Restoring is currently manual (the
-snapshot is gzipped JSON next to `data.db`); one-click restore is on the
-roadmap, not shipped yet.
+Yes, from the panel. Every destructive action (wipe, stats reset, advancement
+reset) writes a full snapshot before changing anything, and the profile's
+**Backups** panel lets anyone with `playermanager.actions.restore` restore
+any of them — the restore takes its own backup first, so even the undo is
+undoable. Only aggregate per-material counters (blocks mined, distance, items,
+mob kills) can't be written back through the server API and are left as they
+are. See [Player actions](PLAYER-ACTIONS.md#restoring-a-backup).
 
 **Where do I see what staff did?**
 Moderation → Audit log. Every moderation action, player action, note change
 and whitelist toggle is recorded with actor, target, time and detail. The log
-is append-only.
+is append-only, filterable, and exportable as CSV or JSON. The overview also
+shows the last few entries as a live **Recent activity** feed.
 
 ## Data & privacy
 

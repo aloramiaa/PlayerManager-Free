@@ -4,6 +4,8 @@
 
 | Version | Supported |
 | --- | --- |
+| 1.3.x | ✅ |
+| 1.2.x | ✅ |
 | 1.1.x | ✅ |
 | < 1.1 | ❌ |
 
@@ -36,7 +38,7 @@ expose it:
 - **Panel accounts ≠ Minecraft accounts.** Access to the panel is a staff
   decision, enforced per endpoint on the server.
 
-## What's in place (1.1.1)
+## What's in place (1.3.0)
 
 - One-time console setup code; no default credentials; the code dies after
   first use.
@@ -48,24 +50,36 @@ expose it:
   with dummy verification on unknown usernames.
 - Sessions: 32-byte random tokens, SHA-256-hashed at rest, `HttpOnly` +
   `SameSite=Strict` (+`Secure` when configured), sliding expiry, logout and
-  password change kill other sessions and close live streams.
-- Constant-time CSRF header check on every mutating request; strict CSP with
-  no inline scripts; `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy:
-  no-referrer`, COOP/CORP same-origin; security headers applied last so no
-  route can weaken them.
+  password change kill other sessions and close live streams. The owner can
+  audit live sessions and failed sign-ins on the Security page and revoke
+  any session but their own; failed logins are written to the audit log.
+- API tokens: 32 random bytes behind a `pmf_` prefix, SHA-256-hashed at
+  rest, scoped to a subset of the creator's permissions (`*` only from a
+  wildcard holder), optional expiry, revoke-at-any-time, last-use and IP
+  recorded (throttled to one write a minute). Bearer requests carry no
+  cookie, so CSRF is not applied to them; every scope check happens
+  server-side before the handler runs.
+- Constant-time CSRF header check on every mutating cookie-authenticated
+  request; strict CSP with no inline scripts; `X-Frame-Options: DENY`,
+  `nosniff`, `Referrer-Policy: no-referrer`, COOP/CORP same-origin; security
+  headers applied last so no route can weaken them.
 - Per-IP and per-account login rate limits, a setup limiter, and scheduled
   pruning of sessions and limiter state.
 - Server-side permission checks on every endpoint; sensitive reads (player IPs,
-  punishment history, notes, audit log, action queues) require the moderation
-  view permission.
+  punishment history, notes, audit log, action queues, session/token lists)
+  require the matching permission, and the owner-only Security page is
+  wildcard-gated.
 - Input validation everywhere: bounded request bodies (64 KB), JSON content
   type enforcement, validated UUIDs, clamped ranges, parameterized SQL,
-  server-built file paths.
+  server-built file paths (backup reads normalize and verify containment
+  in the backups directory).
+- Audit export is permission-gated and capped at 10,000 rows.
 - Skin fetches locked to `https://*.minecraft.net`, no redirects, 512 KB cap,
   image dimension validation, per-player failure backoff.
 - Mutes enforced on chat **and** private-message commands; join bans checked
   pre-login against UUID-keyed profile bans and observed-address IP bans.
-- Destructive actions are audited (append-only) and backed up before they run.
+- Destructive actions are audited (append-only) and backed up before they run;
+  restores take a pre-restore backup first.
 
 ## Out of scope
 

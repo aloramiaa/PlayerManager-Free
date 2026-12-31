@@ -5,11 +5,16 @@ The panel's JSON API. Base URL is the panel bind address (default
 
 ## Conventions
 
-- **Auth** — a `pm_session` HttpOnly cookie. Endpoints marked 🔒 need a valid
-  session, otherwise `401`.
-- **CSRF** — every mutating request (POST/PUT/DELETE) must send the session's
-  `X-CSRF-Token` header, otherwise `403 csrf_invalid`. The token comes from
-  `POST /api/login` or `GET /api/session`.
+- **Auth** — either a `pm_session` HttpOnly cookie **or** a bearer token:
+  `Authorization: Bearer pmf_…`. Bearer tokens are created and revoked from
+  the panel (Staff → API Tokens) or via the tokens endpoints, and carry a
+  subset of the creator's permissions. Endpoints marked 🔒 need one or the
+  other, otherwise `401`.
+- **CSRF** — every mutating cookie-authenticated request (POST/PUT/DELETE)
+  must send the session's `X-CSRF-Token` header, otherwise
+  `403 csrf_invalid`. The token comes from `POST /api/login` or
+  `GET /api/session`. Bearer-token requests carry no cookie, so CSRF is not
+  applied to them.
 - **Errors** — `{ "error": { "code": "...", "message": "..." } }` with a
   matching status: `400` bad input · `401` unauthenticated · `403`
   forbidden / CSRF / permission · `404` not found · `409` conflict · `413`
@@ -32,7 +37,7 @@ Public. Current session state:
 ```json
 {
   "setupRequired": false,
-  "version": "1.1.1",
+  "version": "1.3.0",
   "authenticated": true,
   "account": {
     "id": 1,
@@ -135,6 +140,9 @@ Reads — all require `…moderation.view`:
 - `GET /api/players/{uuid}/ip` — `{ "ip": "…" | null }` last recorded address.
 - `GET /api/moderation/active` — all active punishments.
 - `GET /api/audit` — query `target`, `action`, `page`, `pageSize`.
+- `GET /api/audit/export?format=csv|json&target=&action=&limit=` — downloads
+  the full filtered log (≤ `limit` rows, default 5000). `csv` answers with a
+  `text/csv` attachment (`playermanager-audit.csv`); `json` with a JSON array.
 
 A valid session alone is **not** enough for these — a zero-permission role
 gets `403`.
@@ -190,6 +198,27 @@ Action context: `online`, `pending` (queued actions with sanitized payloads,
 actor, time), `worlds`, `effects` catalog, and `live` (health, food, XP,
 game mode, position, active effects) while online.
 
+## Backups & restore
+
+Destructive actions (`wipe`, `stats.reset`, `advancements.reset`, and a
+restore itself) snapshot the player first; the list below is every snapshot
+stored for one player. All require `playermanager.actions.restore`.
+
+- `GET /api/players/{uuid}/backups` — `{ backups: [{ id, kind, actorName,
+  createdAt, status, hasFile }] }`, newest first. `hasFile` is false when
+  the snapshot file has gone missing from disk.
+- `POST /api/players/{uuid}/backups/{id}/restore` — applies a version-2
+  snapshot: inventory, armor, off-hand, ender chest, game mode, position,
+  vitals, potion effects, advancements and the kills/deaths statistics.
+  Aggregate per-material counters (blocks mined, distance, items, mob
+  kills) cannot be written back through the server API and are left
+  untouched. A fresh pre-restore backup is taken first, so the restore
+  itself is undoable. Online players restore immediately (`200`); offline
+  players queue (`202`).
+
+Backup kinds: `wipe`, `stats.reset`, `advancements.reset`, `restore`.
+Retention is configurable (`backups.retention-days`, default 30).
+
 ## Inventory
 
 `GET /api/players/{uuid}/inventory` — `…inventory.view`. Tabs
@@ -212,13 +241,53 @@ item type and registries.
 
 ## Stats
 
-`…stats.view` for both:
+`…stats.view` for all of these:
 
 - `GET /api/players/{uuid}/stats` — counters, K/D, position, spawn,
   advancements, `source`, `queued` flags.
+- `GET /api/players/{uuid}/playtime-history?days=` — daily playtime for the
+  last `days` days (1–365, default 30): sessions are attributed to the day
+  they started, open sessions clip to now, and missing days are zero-filled.
+  `{ days: [{ day: "YYYY-MM-DD", seconds }] }`.
 - `GET /api/stats/leaderboards?metric=&limit=` — metric ∈ `kills | kd |
   mob_kills | deaths | blocks_mined | distance | items_used |
   items_picked_up | advancements`; limit 1–100 (default 25).
+
+## API tokens
+
+Bearer tokens for scripts and integrations. A token can never hold more
+permissions than its creator, and `*` can only be issued by a holder of `*`.
+Only the token hash is stored — the raw value is shown **once**, at creation.
+All endpoints here require `playermanager.staff.manage`.
+
+| Method & path | Body |
+| --- | --- |
+| `GET /api/tokens?revoked=` | — |
+| `POST /api/tokens` | `{name, permissions[], expiresDays?}` (`null`/`0` = no expiry, 1–365 otherwise) |
+| `DELETE /api/tokens/{id}` | — |
+| `GET /api/staff/permission-catalog` | — |
+
+`GET /api/tokens` lists token metadata (never the hash or raw value):
+`id`, `name`, `permissions`, `createdBy`, `createdAt`, `lastUsedAt`,
+`lastUsedIp`, `expiresAt`, `revokedAt`, `revokedBy`. `?revoked=1` includes
+revoked tokens. `POST /api/tokens` answers `201` with `{ token, rawToken }` —
+`rawToken` appears in this response only. Token usage is recorded at most
+once per minute (touch throttling). Revoking returns `204`; subsequent
+bearer calls fail with `401`.
+
+`GET /api/staff/permission-catalog` returns the permission surface grouped
+for pickers (`{ groups: [{ name, permissions: [{ key, label }] }] }`); it
+also feeds the panel's role editor.
+
+## Security
+
+Owner-only (`*`). `GET /api/security/overview` returns the live session
+table (`sessions`, each marked `isCurrent`), and the tail of failed sign-in
+attempts (`failures`, each `{ id, createdAt, username, ip }`).
+
+- `DELETE /api/security/sessions/{id}` — revoke any session except your own
+  (`204`); the owning account stays signed in elsewhere unless you revoke
+  those too.
 
 ## Staff
 
@@ -252,8 +321,11 @@ a role follows assigned accounts.
 
 ## Live
 
-- `GET /api/live/chat?after=&limit=` — `…moderation.view`. Returns
+- `GET /api/live/chat?after=&limit=&q=` — `…moderation.view`. Returns
   `{ messages: [{ id, playerUuid, playerName, message, createdAt }] }`.
+  When `q` is set (≤64 chars), it searches history instead of streaming
+  from `after`; the response includes `query`. Wildcards in `q` are
+  escaped, so `%` and `_` match literally.
 - `POST /api/live/console` — `{command}` (1–500). Requires
   `playermanager.console` **and** `console.enabled`; otherwise
   `403 console_disabled` or `403 permission_denied`. Runs on the main thread
@@ -263,7 +335,9 @@ a role follows assigned accounts.
 
 `GET /api/events` 🔒 — `text/event-stream`, max 64 subscribers, keepalives
 every 15s. Events: `connected`, `server.status`, `players.changed`,
-`chat.message`, `report.created`, `report.resolved`.
+`chat.message`, `report.created`, `report.resolved`, `audit.entry`.
+`audit.entry` fires whenever the panel writes an audit record; the payload
+matches the audit object returned by `GET /api/audit`.
 
 ## Examples
 
@@ -283,4 +357,14 @@ curl -b jar.txt -X POST -H 'Content-Type: application/json' \
   -H "X-CSRF-Token: $CSRF" \
   -d '{"reason":"griefing","durationMinutes":1440}' \
   http://127.0.0.1:8080/api/players/<uuid>/ban
+
+# Create an API token (scopes are a subset of your own)
+curl -b jar.txt -X POST -H 'Content-Type: application/json' \
+  -H "X-CSRF-Token: $CSRF" \
+  -d '{"name":"status page","permissions":["playermanager.moderation.view"],"expiresDays":null}' \
+  http://127.0.0.1:8080/api/tokens
+
+# Use it from a script — no cookie, no CSRF header needed
+curl -H "Authorization: Bearer pmf_…" \
+  'http://127.0.0.1:8080/api/live/chat?after=0&limit=10'
 ```

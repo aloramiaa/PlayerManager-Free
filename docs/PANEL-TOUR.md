@@ -9,8 +9,10 @@ Screenshots are from a live test server.
 
 The sidebar groups navigation into **Panel** (Overview, Players),
 **Moderation** (Moderation, Reports), **Operations** (Stats, Live) and **Team**
-(Staff). The topbar carries the breadcrumb, a live server chip (TPS + online
-count, colored by TPS health), the SSE connection state and the panel version.
+(Staff, plus **Security** for the owner). The topbar carries the breadcrumb,
+a live server chip (TPS + online count, colored by TPS health), the SSE
+connection state and the panel version. Press **Ctrl/Cmd+K** anywhere for the
+command palette — jump to any page or search players by name.
 
 On phones the sidebar becomes a slide-in drawer and a **bottom tab bar** takes
 over the four main sections; **More** opens the drawer for the rest.
@@ -19,9 +21,11 @@ over the four main sections; **More** opens the drawer for the rest.
 
 The dashboard: a server hero card (software, build, mode, TPS, chips), four
 stat tiles (players online, peak, slots, uptime — uptime ticks live), the
-online roster with ping and playtime, and a server details panel with the MOTD.
-Everything refreshes over SSE; if the stream drops, the panel falls back to
-polling and the topbar pill tells you which mode you're in.
+online roster with ping and playtime, a server details panel with the MOTD,
+and a **Recent activity** feed — the last few audit entries, live over SSE as
+they happen, with a link to the full audit log. Everything refreshes over
+SSE; if the stream drops, the panel falls back to polling and the topbar pill
+tells you which mode you're in.
 
 ## Players
 
@@ -40,9 +44,12 @@ cards.
 The hub. Banner, head, name, flags (Online/Offline, OP, Whitelisted, Banned),
 UUID with copy button, and four stat cards (ping, playtime, first seen, last
 seen). Below: the action panel (all player actions with permission-gated
-tiles), punishments, staff notes, the inventory editor and the statistics
-panel. Offline profiles show a **Snapshot** badge on cached data and a queued
-actions block with cancel buttons.
+tiles, quick-fill reason chips in every moderation dialog), punishments, staff
+notes, the inventory editor, the statistics panel and a **Backups** panel —
+every snapshot taken for this player, one click to restore (see
+[Player actions](PLAYER-ACTIONS.md#restoring-a-backup)). Offline profiles show
+a **Snapshot** badge on cached data and a queued actions block with cancel
+buttons.
 
 ## Inventory editor
 
@@ -65,10 +72,11 @@ with queued edits overlaid in order.
 ![Stats panel](../assets/screenshots/stats-panel.png)
 
 Per-player counters (kills, deaths, K/D, mobs, distance, blocks mined, items
-used/picked up), current position and world spawn, and the completed
-advancement history with icons, frames (task/goal/challenge) and first-seen
-times. Online players read live values; offline players show the cached
-snapshot with a **Snapshot · time ago** pill.
+used/picked up), current position and world spawn, a **30-day playtime chart**
+(sessions attributed to the day they started), and the completed advancement
+history with icons, frames (task/goal/challenge) and first-seen times. Online
+players read live values; offline players show the cached snapshot with a
+**Snapshot · time ago** pill.
 
 ## Leaderboards
 
@@ -86,7 +94,8 @@ get live values overlaid on cached rows, and every row links to the profile.
 The whitelist switch up top (server-wide, permission-gated, publishes to every
 open panel instantly). Active punishments with type, state, reason, expiry and
 one-click revoke. The audit log lists every moderation and player action with
-actor, target, time and detail — filterable by target and action.
+actor, target, time and detail — filterable by target and action, and
+exportable as **CSV or JSON** from the panel header.
 
 ## Reports
 
@@ -101,15 +110,29 @@ in over SSE while you watch.
 ![Live](../assets/screenshots/live.png)
 
 Chat as it happens, persisted so history survives restarts, with relative
-timestamps. The console sender (permission + `console.enabled` required)
-dispatches on the Paper main thread with a 10-second timeout and echoes each
-command and result in the panel.
+timestamps. The search box filters the persisted history by message or player
+name (debounced, wildcard-safe) while the live stream keeps filling underneath.
+The console sender (permission + `console.enabled` required) dispatches on the
+Paper main thread with a 10-second timeout and echoes each command and result
+in the panel.
 
 ## Staff
 
 ![Staff](../assets/screenshots/staff.png)
 
-Roles on the left (name + granular permission list), staff accounts on the
-right (display name, username, role, last login, disabled state). Create,
-edit, disable, reset passwords, delete. The owner account is shown but
-protected — staff management can't touch it. See [Staff & roles](STAFF-AND-ROLES.md).
+Roles on the left (name + granular permission list, grouped picker or
+advanced paste), staff accounts on the right (display name, username, role,
+last login, disabled state). Create, edit, disable, reset passwords, delete.
+The owner account is shown but protected — staff management can't touch it.
+Below them sits **API Tokens**: create scoped bearer tokens for scripts
+(raw token shown once), see last use, revoke. See
+[Staff & roles](STAFF-AND-ROLES.md) and [API tokens](API-TOKENS.md).
+
+## Security
+
+![Security](../assets/screenshots/security.png)
+
+Owner-only. Every live panel session with its IP, last-seen time and expiry —
+your own marked "This session" — and a revoke button for the rest. Below, the
+tail of failed sign-in attempts. Also useful after a shared-password
+situation: revoke everything that is not you.
