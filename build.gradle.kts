@@ -5,6 +5,7 @@ plugins {
     java
     id("com.gradleup.shadow") version "9.6.1"
     id("io.papermc.hangar-publish-plugin") version "0.1.4"
+    id("com.modrinth.minotaur") version "2.10.0"
 }
 
 group = providers.gradleProperty("group").get()
@@ -78,6 +79,26 @@ tasks.test {
         exceptionFormat = TestExceptionFormat.FULL
         showStandardStreams = false
     }
+}
+
+// Modrinth auto-publish (same trigger as Hangar: GitHub Releases, see .github/workflows/publish.yml).
+// MODRINTH_TOKEN comes from a repository secret in CI; locally, set it as an env var. Never commit it.
+modrinth {
+    token.set(providers.environmentVariable("MODRINTH_TOKEN"))
+    projectId.set("playermanager-free")
+    versionNumber.set(project.version.toString())
+    versionType.set("release")
+    changelog.set(
+        providers.environmentVariable("RELEASE_CHANGELOG")
+            .orElse("See the corresponding GitHub release for changelog.")
+    )
+    uploadFile.set(tasks.shadowJar)
+    gameVersions.set(providers.gradleProperty("modrinthGameVersions").map {
+        it.split(",").map(String::trim)
+    })
+    loaders.set(providers.gradleProperty("modrinthLoaders").map {
+        it.split(",").map(String::trim)
+    })
 }
 
 hangarPublish {

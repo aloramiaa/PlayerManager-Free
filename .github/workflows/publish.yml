@@ -1,8 +1,8 @@
 name: Publish to Hangar
 
-# Publishes the shadow jar to Hangar whenever a GitHub Release is published.
-# Requires the HANGAR_API_TOKEN repository secret (Hangar -> Settings -> Api keys,
-# with the create_version permission). The token itself must never be committed.
+# Publishes the shadow jar to Hangar and Modrinth whenever a GitHub Release is published.
+# Requires the HANGAR_API_TOKEN and MODRINTH_TOKEN repository secrets (stored under
+# Settings -> Secrets and variables -> Actions). Tokens must never be committed.
 on:
   release:
     types: [published]
@@ -39,6 +39,16 @@ jobs:
         env:
           # Repository secret: Settings -> Secrets and variables -> Actions
           HANGAR_API_TOKEN: ${{ secrets.HANGAR_API_TOKEN }}
-          # The GitHub release notes become the Hangar changelog.
+          # The GitHub release notes become the changelog.
           RELEASE_CHANGELOG: ${{ github.event.release.body }}
         run: ./gradlew build publishPluginPublicationToHangar --stacktrace
+
+      # Runs even if the Hangar step failed, so one platform's outage doesn't block the other.
+      - name: Publish to Modrinth
+        if: always()
+        env:
+          # Repository secret: Settings -> Secrets and variables -> Actions
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          # The GitHub release notes become the changelog.
+          RELEASE_CHANGELOG: ${{ github.event.release.body }}
+        run: ./gradlew modrinth --stacktrace
