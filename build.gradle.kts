@@ -65,6 +65,8 @@ sourceSets {
 
 tasks.processResources {
     dependsOn(generateIconIndex)
+    // Track the version so a version bump alone re-runs resource expansion.
+    inputs.property("pluginVersion", project.version)
 
     from(iconSourceDir) {
         into("web/icons")
