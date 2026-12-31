@@ -111,6 +111,12 @@ export function mountModeration(root, ctx) {
             <h2 class="panel__title" id="audit-heading">Audit log</h2>
             <p class="panel__subtitle">Every moderation action taken through this panel.</p>
           </div>
+          <div class="audit-export">
+            <button type="button" class="btn btn--secondary btn--sm" data-action="export-audit" data-format="csv"
+                    title="Download the audit log as CSV">${icon('download', 14)}<span>CSV</span></button>
+            <button type="button" class="btn btn--secondary btn--sm" data-action="export-audit" data-format="json"
+                    title="Download the audit log as JSON">${icon('download', 14)}<span>JSON</span></button>
+          </div>
         </header>
         <div class="audit-list" id="audit-list"></div>
         <div id="audit-pager"></div>
@@ -235,7 +241,9 @@ export function mountModeration(root, ctx) {
       return;
     }
     const name = action.dataset.action;
-    if (name === 'refresh') {
+    if (name === 'export-audit') {
+      window.location.href = api.auditExportUrl({ format: action.dataset.format || 'csv' });
+    } else if (name === 'refresh') {
       load({ quiet: true });
     } else if (name === 'revoke-punishment') {
       confirmRevoke(action);

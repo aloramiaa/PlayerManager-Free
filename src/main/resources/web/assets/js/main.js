@@ -10,6 +10,7 @@ import { mountStats } from './views/stats.js';
 import { mountStaff } from './views/staff.js';
 import { mountReports } from './views/reports.js';
 import { mountLive } from './views/live.js';
+import { mountSecurity } from './views/security.js';
 
 const appRoot = document.getElementById('app');
 
@@ -21,13 +22,14 @@ const NAV_ITEMS = [
   { path: '/reports', label: 'Reports', icon: 'flag' },
   { path: '/live', label: 'Live', icon: 'radio' },
   { path: '/staff', label: 'Staff', icon: 'key' },
+  { path: '/security', label: 'Security', icon: 'shield-check', ownerOnly: true },
 ];
 
 const NAV_GROUPS = [
   { label: 'Panel', paths: ['/overview', '/players'] },
   { label: 'Moderation', paths: ['/moderation', '/reports'] },
   { label: 'Operations', paths: ['/stats', '/live'] },
-  { label: 'Team', paths: ['/staff'] },
+  { label: 'Team', paths: ['/staff', '/security'] },
 ];
 
 const TAB_ITEMS = ['/overview', '/players', '/moderation', '/stats'];
@@ -45,6 +47,7 @@ const ROUTES = [
   { pattern: /^\/reports\/?$/, crumb: 'Reports', title: 'Reports', nav: '/reports', mount: mountReports },
   { pattern: /^\/live\/?$/, crumb: 'Live', title: 'Live Chat & Console', nav: '/live', mount: mountLive },
   { pattern: /^\/staff\/?$/, crumb: 'Staff', title: 'Staff Management', nav: '/staff', mount: mountStaff },
+  { pattern: /^\/security\/?$/, crumb: 'Security', title: 'Security', nav: '/security', mount: mountSecurity },
 ];
 
 const state = {
@@ -93,8 +96,9 @@ function statusSummary() {
 }
 
 function sidebarNavHtml() {
+  const isOwner = (state.session?.account?.permissions || []).includes('*');
   return NAV_GROUPS.map((group) => {
-    const items = group.paths.map(navItemByPath).filter(Boolean);
+    const items = group.paths.map(navItemByPath).filter((item) => item && (!item.ownerOnly || isOwner));
     return `<span class="nav__heading">${escapeHtml(group.label)}</span>${items.map((item) => `<a class="nav__item" href="${item.path}" data-link data-nav="${item.path}">
       ${icon(item.icon, 18)}<span>${item.label}</span>
     </a>`).join('')}`;
@@ -171,7 +175,7 @@ function shellHtml() {
               <span id="topbar-status-text">${escapeHtml(status.text)}</span>
             </span>
             <span class="live-pill" id="live-pill" data-state="connecting"><span class="live-pill__dot" aria-hidden="true"></span><span id="live-pill-text">Connecting</span></span>
-            <span class="topbar__version">v${escapeHtml(state.version || '1.1.0')}</span>
+            <span class="topbar__version">v${escapeHtml(state.version || '1.3.0')}</span>
           </div>
         </header>
         <main class="view" id="view" tabindex="-1"></main>
@@ -179,7 +183,177 @@ function shellHtml() {
 
       ${tabbarHtml()}
     </div>
+    ${paletteHtml()}
   `;
+}
+
+// ------------------------------------------------------------------ palette
+
+const paletteState = {
+  open: false,
+  items: [],
+  active: 0,
+  query: '',
+  playerTimer: null,
+  lastFocus: null,
+};
+
+function paletteHtml() {
+  return `<div class="palette-overlay" id="palette" hidden>
+    <div class="palette" role="dialog" aria-modal="true" aria-label="Command palette">
+      <div class="palette__search">
+        <span class="palette__search-icon">${icon('search', 18)}</span>
+        <input id="palette-input" type="text" placeholder="Jump to a page or search players…"
+               autocomplete="off" spellcheck="false" aria-controls="palette-results" aria-label="Command palette search">
+        <kbd class="palette__esc">Esc</kbd>
+      </div>
+      <div class="palette__results" id="palette-results" role="listbox" aria-label="Palette results"></div>
+      <div class="palette__hint">
+        <span><kbd>↑</kbd><kbd>↓</kbd> navigate</span>
+        <span><kbd>↵</kbd> open</span>
+        <span><kbd>Ctrl</kbd>+<kbd>K</kbd> toggle</span>
+      </div>
+    </div>
+  </div>`;
+}
+
+function palettePages() {
+  const isOwner = (state.session?.account?.permissions || []).includes('*');
+  return NAV_ITEMS.filter((item) => !item.ownerOnly || isOwner);
+}
+
+function openPalette() {
+  if (!state.session || paletteState.open) {
+    return;
+  }
+  const overlay = document.getElementById('palette');
+  if (!overlay) {
+    return;
+  }
+  paletteState.open = true;
+  paletteState.lastFocus = document.activeElement;
+  overlay.hidden = false;
+  const input = overlay.querySelector('#palette-input');
+  if (input) {
+    input.value = '';
+  }
+  renderPaletteResults('');
+  window.requestAnimationFrame(() => input?.focus());
+}
+
+function closePalette() {
+  const overlay = document.getElementById('palette');
+  if (!overlay || !paletteState.open) {
+    return;
+  }
+  paletteState.open = false;
+  overlay.hidden = true;
+  window.clearTimeout(paletteState.playerTimer);
+  if (paletteState.lastFocus && typeof paletteState.lastFocus.focus === 'function') {
+    paletteState.lastFocus.focus();
+  }
+}
+
+function renderPaletteResults(query) {
+  paletteState.query = query;
+  const q = query.trim().toLowerCase();
+  paletteState.items = palettePages()
+      .filter((item) => !q || item.label.toLowerCase().includes(q))
+      .map((item) => ({ kind: 'page', path: item.path, label: item.label, icon: item.icon }));
+  paletteState.active = 0;
+  paintPaletteResults();
+
+  window.clearTimeout(paletteState.playerTimer);
+  if (q.length >= 2) {
+    paletteState.playerTimer = window.setTimeout(() => {
+      api.players({ q, pageSize: 5 })
+          .then((data) => {
+            if (!paletteState.open || paletteState.query !== query) {
+              return;
+            }
+            const pages = palettePages()
+                .filter((item) => item.label.toLowerCase().includes(q))
+                .map((item) => ({ kind: 'page', path: item.path, label: item.label, icon: item.icon }));
+            const players = (data.items || []).map((player) => ({
+              kind: 'player',
+              path: `/players/${encodeURIComponent(player.uuid)}`,
+              label: player.name,
+              sub: 'Open profile',
+              icon: 'user',
+            }));
+            paletteState.items = [...pages, ...players];
+            paletteState.active = 0;
+            paintPaletteResults();
+          })
+          .catch(() => undefined);
+    }, 220);
+  }
+}
+
+function paintPaletteResults() {
+  const results = document.getElementById('palette-results');
+  if (!results) {
+    return;
+  }
+  if (!paletteState.items.length) {
+    results.innerHTML = '<div class="palette__empty">No matches</div>';
+    return;
+  }
+  results.innerHTML = paletteState.items.map((item, index) => `
+    <button type="button" class="palette__item${index === paletteState.active ? ' is-active' : ''}"
+            role="option" aria-selected="${index === paletteState.active}" data-palette-index="${index}">
+      <span class="palette__item-icon">${icon(item.icon, 17)}</span>
+      <span class="palette__item-label">${escapeHtml(item.label)}</span>
+      ${item.sub ? `<span class="palette__item-sub">${escapeHtml(item.sub)}</span>` : ''}
+      ${item.kind === 'player' ? '<span class="palette__item-kind">Player</span>' : ''}
+    </button>`).join('');
+}
+
+function movePaletteActive(delta) {
+  if (!paletteState.items.length) {
+    return;
+  }
+  paletteState.active = (paletteState.active + delta + paletteState.items.length) % paletteState.items.length;
+  paintPaletteResults();
+  const active = document.querySelector('[data-palette-index="' + paletteState.active + '"]');
+  active?.scrollIntoView({ block: 'nearest' });
+}
+
+function activatePaletteItem(index) {
+  const item = paletteState.items[index];
+  if (!item) {
+    return;
+  }
+  closePalette();
+  navigate(item.path);
+}
+
+function wirePalette(shell) {
+  const overlay = shell.querySelector('#palette') || document.getElementById('palette');
+  overlay?.addEventListener('click', (event) => {
+    if (event.target === overlay) {
+      closePalette();
+      return;
+    }
+    const item = event.target.closest('[data-palette-index]');
+    if (item) {
+      activatePaletteItem(Number(item.dataset.paletteIndex));
+    }
+  });
+  const input = overlay?.querySelector('#palette-input');
+  input?.addEventListener('input', () => renderPaletteResults(input.value));
+  input?.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      movePaletteActive(1);
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      movePaletteActive(-1);
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      activatePaletteItem(paletteState.active);
+    }
+  });
 }
 
 function closeSidebar() {
@@ -365,6 +539,15 @@ function connectEvents() {
     }
     window.dispatchEvent(new CustomEvent('pm:players', { detail }));
   });
+
+  source.addEventListener('audit.entry', (event) => {
+    try {
+      const detail = JSON.parse(event.data);
+      window.dispatchEvent(new CustomEvent('pm:audit', { detail }));
+    } catch {
+      // Ignore malformed frames.
+    }
+  });
 }
 
 function mountShell() {
@@ -388,6 +571,7 @@ function mountShell() {
       handleLogout();
     }
   });
+  wirePalette(shell);
 }
 
 function renderNotFoundView() {
@@ -595,6 +779,10 @@ function renderBootError(error) {
 }
 
 async function boot() {
+  if ('serviceWorker' in navigator) {
+    // Best effort: the panel works fully without the offline shell cache.
+    navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+  }
   try {
     const data = await api.session();
     state.setupRequired = Boolean(data.setupRequired);
@@ -634,7 +822,20 @@ document.addEventListener('click', (event) => {
 });
 
 document.addEventListener('keydown', (event) => {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+    event.preventDefault();
+    if (paletteState.open) {
+      closePalette();
+    } else {
+      openPalette();
+    }
+    return;
+  }
   if (event.key === 'Escape') {
+    if (paletteState.open) {
+      closePalette();
+      return;
+    }
     closeSidebar();
   }
 });

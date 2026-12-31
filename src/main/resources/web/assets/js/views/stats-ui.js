@@ -238,6 +238,18 @@ export function statsPanelHtml({ stats, account }) {
         ${locationCard('map-pin', 'Position', stats.position, escapeHtml(facing))}
         ${locationCard('globe', 'World spawn', stats.spawn)}
       </div>
+      <div class="stats-playtime">
+        <div class="stats-section-head">
+          <div>
+            <h3>Playtime — last 30 days</h3>
+            <p>Daily playtime as recorded by panel sessions.</p>
+          </div>
+          <span class="chip chip--sm" data-playtime-total hidden></span>
+        </div>
+        <div class="playtime-chart" data-playtime-chart>
+          <span class="skeleton skeleton--line" style="width: 100%; height: 64px"></span>
+        </div>
+      </div>
       <div class="stats-advancements">
         <div class="stats-section-head">
           <div>

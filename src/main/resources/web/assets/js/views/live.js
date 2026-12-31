@@ -20,6 +20,10 @@ export function mountLive(root, ctx) {
   let error = null;
   let eventSource = null;
   let pollTimer = null;
+  let searchQuery = '';
+  let searchResults = [];
+  let searching = false;
+  let searchTimer = null;
 
   root.innerHTML = `
     <div class="page-head">
@@ -36,9 +40,16 @@ export function mountLive(root, ctx) {
             <h2 class="panel__title" id="chat-heading">Live Chat</h2>
             <p class="panel__subtitle">Player messages as they happen.</p>
           </div>
-          <div class="live-status" id="chat-status">
-            <span class="live-status__dot"></span>
-            <span class="live-status__text">Connecting…</span>
+          <div class="chat-header-tools">
+            <div class="chat-search">
+              ${icon('search', 15)}
+              <input type="search" id="chat-search-input" class="chat-search__input"
+                     placeholder="Search history…" autocomplete="off" aria-label="Search chat history">
+            </div>
+            <div class="live-status" id="chat-status">
+              <span class="live-status__dot"></span>
+              <span class="live-status__text">Connecting…</span>
+            </div>
           </div>
         </header>
         <div id="chat-body" class="live-chat"></div>
@@ -63,13 +74,35 @@ export function mountLive(root, ctx) {
 
   const chatBody = root.querySelector('#chat-body');
   const chatStatus = root.querySelector('#chat-status');
+  const chatSearchInput = root.querySelector('#chat-search-input');
   const consoleOutputEl = root.querySelector('#console-output');
   const consoleForm = root.querySelector('#console-form');
   const consoleInput = root.querySelector('#console-input');
 
+  const chatRowHtml = (msg) => `
+    <div class="chat-message" data-message-id="${msg.id}">
+      <span class="chat-message__time" title="${escapeHtml(formatDateTime(msg.createdAt) || '')}">${escapeHtml(relativeTime(msg.createdAt) || '')}</span>
+      <span class="chat-message__name">${escapeHtml(msg.playerName || msg.name)}</span>
+      <span class="chat-message__text">${escapeHtml(msg.message)}</span>
+    </div>`;
+
   const renderChat = () => {
     if (!canView) {
       chatBody.innerHTML = `<div class="empty-state"><span class="empty-state__icon">${icon('lock', 24)}</span><h3>Access required</h3><p>You need the ${escapeHtml(VIEW_PERMISSION)} permission.</p></div>`;
+      return;
+    }
+    if (searching) {
+      const note = `
+        <div class="chat-search-note">
+          <span>${searchResults.length} match${searchResults.length === 1 ? '' : 'es'} for &ldquo;${escapeHtml(searchQuery)}&rdquo;</span>
+          <button type="button" class="chat-search-note__clear" data-action="clear-chat-search">Clear</button>
+        </div>`;
+      if (!searchResults.length) {
+        chatBody.innerHTML = note + `<div class="empty-state"><span class="empty-state__icon">${icon('search', 22)}</span><h3>No matches</h3><p>Try a different word or player name.</p></div>`;
+      } else {
+        chatBody.innerHTML = note + searchResults.map(chatRowHtml).join('');
+        chatBody.scrollTop = 0;
+      }
       return;
     }
     if (loading && !messages.length) {
@@ -84,14 +117,30 @@ export function mountLive(root, ctx) {
       chatBody.innerHTML = `<div class="empty-state"><span class="empty-state__icon">${icon('message', 24)}</span><h3>No chat messages yet</h3><p>Messages will appear here as players chat.</p></div>`;
       return;
     }
-    chatBody.innerHTML = messages.map((msg) => `
-      <div class="chat-message" data-message-id="${msg.id}">
-        <span class="chat-message__time" title="${escapeHtml(formatDateTime(msg.createdAt) || '')}">${escapeHtml(relativeTime(msg.createdAt) || '')}</span>
-        <span class="chat-message__name">${escapeHtml(msg.playerName || msg.name)}</span>
-        <span class="chat-message__text">${escapeHtml(msg.message)}</span>
-      </div>
-    `).join('');
+    chatBody.innerHTML = messages.map(chatRowHtml).join('');
     chatBody.scrollTop = chatBody.scrollHeight;
+  };
+
+  const runSearch = async (query) => {
+    if (!query) {
+      searching = false;
+      searchResults = [];
+      renderChat();
+      return;
+    }
+    try {
+      const data = await api.chatMessages({ q: query, limit: 50 });
+      if (disposed || searchQuery !== query) {
+        return;
+      }
+      searchResults = data.messages || [];
+      searching = true;
+      renderChat();
+    } catch (err) {
+      if (!disposed && err.status !== 401) {
+        toast(err.message, 'danger');
+      }
+    }
   };
 
   const renderConsole = () => {
@@ -153,7 +202,11 @@ export function mountLive(root, ctx) {
           messages.push(msg);
           if (messages.length > 200) messages.shift();
           lastId = Math.max(lastId, msg.id || 0);
-          renderChat();
+          // Keep the live buffer current, but do not yank the view away from
+          // an active search.
+          if (!searching) {
+            renderChat();
+          }
         } catch (e) {
           // Ignore parse errors
         }
@@ -163,7 +216,7 @@ export function mountLive(root, ctx) {
         // Fallback to polling
         if (!pollTimer) {
           pollTimer = setInterval(async () => {
-            if (disposed || !canView) return;
+            if (disposed || !canView || searching) return;
             try {
               const data = await api.chatMessages({ after: lastId, limit: 50 });
               if (disposed) return;
@@ -210,13 +263,41 @@ export function mountLive(root, ctx) {
     consoleForm.addEventListener('submit', sendCommand);
   }
 
+  const onSearchInput = () => {
+    window.clearTimeout(searchTimer);
+    const value = chatSearchInput.value.trim();
+    searchTimer = window.setTimeout(() => {
+      searchQuery = value;
+      runSearch(value);
+    }, 300);
+  };
+
+  const onRootClick = (event) => {
+    if (event.target.closest('[data-action="clear-chat-search"]')) {
+      if (chatSearchInput) {
+        chatSearchInput.value = '';
+      }
+      window.clearTimeout(searchTimer);
+      searchQuery = '';
+      searching = false;
+      searchResults = [];
+      renderChat();
+    }
+  };
+
+  chatSearchInput?.addEventListener('input', onSearchInput);
+  root.addEventListener('click', onRootClick);
+
   loadInitial();
   connectSSE();
 
   return () => {
     disposed = true;
+    window.clearTimeout(searchTimer);
     if (eventSource) eventSource.close();
     if (pollTimer) clearInterval(pollTimer);
     if (consoleForm) consoleForm.removeEventListener('submit', sendCommand);
+    chatSearchInput?.removeEventListener('input', onSearchInput);
+    root.removeEventListener('click', onRootClick);
   };
 }

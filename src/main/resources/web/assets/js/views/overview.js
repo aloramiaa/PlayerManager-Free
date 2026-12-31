@@ -1,7 +1,8 @@
 import { api } from '../api.js';
 import { escapeHtml } from '../dom.js';
-import { formatNumber, formatPlaytime, formatUptime, pingQuality, shortUuid } from '../format.js';
+import { formatDateTime, formatNumber, formatPlaytime, formatUptime, pingQuality, relativeTime, shortUuid } from '../format.js';
 import { icon } from '../icons.js';
+import { auditActionLabel, can } from './moderation-ui.js';
 
 function statTile(tone, iconName, label, value, hint, extra = '') {
   return `<div class="stat-tile">
@@ -140,11 +141,36 @@ function onlineListHtml(state) {
   }).join('');
 }
 
+function activityRowHtml(entry) {
+  const target = entry.targetName
+      ? `<span class="activity-row__target">→ ${escapeHtml(entry.targetName)}</span>`
+      : '<span class="activity-row__target activity-row__target--muted">server</span>';
+  return `<div class="activity-row">
+    <span class="activity-row__dot" aria-hidden="true"></span>
+    <div class="activity-row__main">
+      <div class="activity-row__title">
+        <strong>${escapeHtml(auditActionLabel(entry.action))}</strong>
+        <span class="activity-row__actor">by ${escapeHtml(entry.actorName || 'unknown')}</span>
+        ${target}
+      </div>
+      <div class="activity-row__meta">
+        <time datetime="${new Date(entry.createdAt).toISOString()}"
+              title="${escapeHtml(formatDateTime(entry.createdAt) || '')}">${escapeHtml(relativeTime(entry.createdAt) || '')}</time>
+      </div>
+    </div>
+  </div>`;
+}
+
 export function mountOverview(root, ctx) {
   let disposed = false;
   let onlineRequest = 0;
   const online = { loading: true, data: null, error: null };
   let refreshTimer = null;
+
+  const account = ctx.state.session?.account;
+  const canActivity = can(account, 'playermanager.moderation.view');
+  let activityEntries = [];
+  let activityLoaded = false;
 
   const uptimeSeconds = () => {
     const status = ctx.state.status;
@@ -160,6 +186,39 @@ export function mountOverview(root, ctx) {
     root.querySelectorAll('[data-uptime-value]').forEach((node) => {
       node.textContent = text;
     });
+  };
+
+  const renderActivity = () => {
+    const list = root.querySelector('#activity-list');
+    if (!list) {
+      return;
+    }
+    if (!activityEntries.length) {
+      list.innerHTML = `<div class="empty-state">
+        <span class="empty-state__icon">${icon('activity', 22)}</span>
+        <h3>No activity yet</h3>
+        <p>Moderation and player actions will appear here as they happen.</p>
+      </div>`;
+      return;
+    }
+    list.innerHTML = activityEntries.slice(0, 12).map(activityRowHtml).join('');
+  };
+
+  const loadActivity = async () => {
+    if (!canActivity || activityLoaded || disposed) {
+      return;
+    }
+    activityLoaded = true;
+    try {
+      const data = await api.audit({ pageSize: 12 });
+      if (disposed) {
+        return;
+      }
+      activityEntries = data.items || [];
+      renderActivity();
+    } catch {
+      // The feed is optional; a failed load just leaves it empty.
+    }
   };
 
   const render = () => {
@@ -183,7 +242,6 @@ export function mountOverview(root, ctx) {
               <h2 class="panel__title" id="online-heading">Players online</h2>
               <p class="panel__subtitle">${status ? `${formatNumber(status.onlinePlayers)} of ${formatNumber(status.maxPlayers)} slots in use` : 'Loading roster…'}</p>
             </div>
-            <span class="pill ${status && status.onlinePlayers > 0 ? 'pill--online' : 'pill--neutral'}"><span class="pill__dot"></span>${status ? formatNumber(status.onlinePlayers) : '—'} online</span>
           </header>
           <div class="online-list">${onlineListHtml(online)}</div>
           <footer class="panel__footer panel__footer--split">
@@ -193,7 +251,19 @@ export function mountOverview(root, ctx) {
         </section>
         ${detailsHtml(status, uptimeSeconds())}
       </div>
+      ${canActivity ? `
+      <section class="panel activity-panel" aria-labelledby="activity-heading">
+        <header class="panel__header">
+          <div>
+            <h2 class="panel__title" id="activity-heading">Recent activity</h2>
+            <p class="panel__subtitle">The latest moderation and player actions, live.</p>
+          </div>
+          <a class="btn btn--secondary btn--sm" href="/moderation" data-link>Full audit log ${icon('arrow-right', 14)}</a>
+        </header>
+        <div class="activity-list" id="activity-list"></div>
+      </section>` : ''}
     `;
+    renderActivity();
   };
 
   const loadOnline = async (quiet = false) => {
@@ -230,6 +300,13 @@ export function mountOverview(root, ctx) {
     window.clearTimeout(refreshTimer);
     refreshTimer = window.setTimeout(() => loadOnline(true), 350);
   };
+  const onAudit = (event) => {
+    if (!canActivity || !event.detail || disposed) {
+      return;
+    }
+    activityEntries = [event.detail, ...activityEntries].slice(0, 30);
+    renderActivity();
+  };
   const onClick = (event) => {
     const retry = event.target.closest('[data-action="retry-online"]');
     if (retry) {
@@ -244,6 +321,7 @@ export function mountOverview(root, ctx) {
 
   window.addEventListener('pm:status', onStatus);
   window.addEventListener('pm:players', onPlayers);
+  window.addEventListener('pm:audit', onAudit);
   root.addEventListener('click', onClick);
 
   const uptimeTimer = window.setInterval(updateUptime, 1000);
@@ -252,6 +330,7 @@ export function mountOverview(root, ctx) {
     ctx.refreshStatus();
   }
   loadOnline(false);
+  loadActivity();
 
   return () => {
     disposed = true;
@@ -259,6 +338,7 @@ export function mountOverview(root, ctx) {
     window.clearInterval(uptimeTimer);
     window.removeEventListener('pm:status', onStatus);
     window.removeEventListener('pm:players', onPlayers);
+    window.removeEventListener('pm:audit', onAudit);
     root.removeEventListener('click', onClick);
   };
 }

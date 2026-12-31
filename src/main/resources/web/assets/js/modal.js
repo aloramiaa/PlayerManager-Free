@@ -149,6 +149,17 @@ const DURATIONS = [
  * The reason + optional duration form used by every moderation action.
  * onSubmit receives { reason, durationMinutes } and decides whether to close.
  */
+const REASON_TEMPLATES = [
+  'Griefing',
+  'Hacking / X-ray',
+  'Spamming',
+  'Toxicity / harassment',
+  'Scamming',
+  'Unofficial client',
+  'Off-topic',
+  'Impersonation',
+];
+
 export function openModerationDialog({
   title,
   subtitle = '',
@@ -167,18 +178,37 @@ export function openModerationDialog({
       </div>`
     : '';
 
+  const chipsHtml = `
+        <div class="reason-chips" role="group" aria-label="Common reasons">
+          ${REASON_TEMPLATES.map((template) => `<button type="button" class="reason-chip"
+            data-reason-template="${escapeHtml(template)}">${escapeHtml(template)}</button>`).join('')}
+        </div>`;
+
   return openDialog({
     title,
     subtitle,
     confirmLabel,
     danger,
     focusSelector: '[name="reason"]',
+    onMount: (overlay) => {
+      overlay.querySelectorAll('[data-reason-template]').forEach((button) => {
+        button.addEventListener('click', () => {
+          const textarea = overlay.querySelector('[name="reason"]');
+          if (!textarea) {
+            return;
+          }
+          textarea.value = button.dataset.reasonTemplate;
+          textarea.focus();
+        });
+      });
+    },
     bodyHtml: `
       <div class="modal-form">
         <div class="field">
           <label for="pm-modal-reason">${escapeHtml(reasonLabel)} <span class="field-required">*</span></label>
           <textarea class="input input--area" id="pm-modal-reason" name="reason" rows="3"
             placeholder="Explain what happened so other staff have context."></textarea>
+          ${chipsHtml}
         </div>
         ${durationHtml}
       </div>`,

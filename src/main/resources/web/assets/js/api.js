@@ -115,10 +115,13 @@ export const api = {
     return request(`/api/reports?${params.toString()}`);
   },
   resolveReport: (id) => request(`/api/reports/${id}/resolve`, { method: 'POST' }),
-  chatMessages: ({ after = 0, limit = 50 } = {}) => {
+  chatMessages: ({ after = 0, limit = 50, q = '' } = {}) => {
     const params = new URLSearchParams();
     params.set('after', String(after));
     params.set('limit', String(limit));
+    if (q) {
+      params.set('q', q);
+    }
     return request(`/api/live/chat?${params.toString()}`);
   },
   sendConsoleCommand: (command) => request('/api/live/console', { method: 'POST', body: { command } }),
@@ -179,4 +182,34 @@ export const api = {
     params.set('pageSize', String(pageSize));
     return request(`/api/audit?${params.toString()}`);
   },
+  auditExportUrl: ({ target = '', action = '', format = 'csv', limit = 5000 } = {}) => {
+    const params = new URLSearchParams();
+    if (target) {
+      params.set('target', target);
+    }
+    if (action) {
+      params.set('action', action);
+    }
+    params.set('format', format);
+    params.set('limit', String(limit));
+    return `/api/audit/export?${params.toString()}`;
+  },
+
+  backups: (uuid) => request(`/api/players/${encodeURIComponent(uuid)}/backups`),
+  restoreBackup: (uuid, backupId) => request(
+      `/api/players/${encodeURIComponent(uuid)}/backups/${encodeURIComponent(backupId)}/restore`,
+      { method: 'POST', body: {} }),
+  playtimeHistory: (uuid, days = 30) => request(
+      `/api/players/${encodeURIComponent(uuid)}/playtime-history?days=${encodeURIComponent(days)}`),
+
+  tokens: ({ revoked = '' } = {}) => request(`/api/tokens${revoked ? `?revoked=${encodeURIComponent(revoked)}` : ''}`),
+  createToken: (name, permissions, expiresDays) => request('/api/tokens', {
+    method: 'POST',
+    body: { name, permissions, expiresDays: expiresDays ?? null },
+  }),
+  revokeToken: (id) => request(`/api/tokens/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  permissionCatalog: () => request('/api/staff/permission-catalog'),
+
+  securityOverview: () => request('/api/security/overview'),
+  revokeSession: (id) => request(`/api/security/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 };

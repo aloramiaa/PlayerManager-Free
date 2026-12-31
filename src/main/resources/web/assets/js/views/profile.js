@@ -219,6 +219,17 @@ function profileHtml(player, lastIp) {
         <div class="note-list" id="notes-body"></div>
       </section>
     </div>
+
+    <section class="panel backups-panel" id="backups-panel" aria-labelledby="backups-heading" hidden>
+      <header class="panel__header">
+        <div>
+          <h2 class="panel__title" id="backups-heading">Backups</h2>
+          <p class="panel__subtitle">Safety snapshots taken before wipes and resets — restore any of them.</p>
+        </div>
+        <div id="backups-count"></div>
+      </header>
+      <div class="backup-list" id="backups-body"></div>
+    </section>
   `;
 }
 
@@ -282,6 +293,8 @@ export function mountProfile(root, ctx) {
   let statsData = null;
   let statsState = 'loading';
   let statsError = null;
+  let backups = [];
+  const canRestore = can(account, 'playermanager.actions.restore');
 
   root.innerHTML = `
     <div class="profile-topbar">
@@ -386,6 +399,7 @@ export function mountProfile(root, ctx) {
     }
     if (statsState === 'ready' && statsData) {
       slot.innerHTML = statsPanelHtml({ stats: statsData, account });
+      loadPlaytimeChart();
     } else if (statsState === 'forbidden') {
       slot.innerHTML = statsErrorPanel('Your account needs the playermanager.stats.view permission to view player statistics.');
     } else if (statsState === 'error') {
@@ -393,6 +407,142 @@ export function mountProfile(root, ctx) {
     } else {
       slot.innerHTML = statsSkeletonPanel();
     }
+  };
+
+  const loadPlaytimeChart = async () => {
+    const slot = root.querySelector('[data-playtime-chart]');
+    if (!slot || disposed) {
+      return;
+    }
+    try {
+      const data = await api.playtimeHistory(uuid, 30);
+      if (disposed || !root.querySelector('[data-playtime-chart]')) {
+        return;
+      }
+      renderPlaytimeChart(slot, data);
+    } catch {
+      slot.innerHTML = '<span class="field-hint">Playtime history is unavailable for this player.</span>';
+    }
+  };
+
+  const renderPlaytimeChart = (slot, data) => {
+    const days = data?.days || [];
+    if (!days.length) {
+      slot.innerHTML = '<span class="field-hint">No playtime recorded yet.</span>';
+      return;
+    }
+    const max = Math.max(1, ...days.map((day) => day.seconds));
+    const total = days.reduce((sum, day) => sum + day.seconds, 0);
+    slot.innerHTML = days.map((day) => {
+      const pct = Math.max(2, Math.round((day.seconds / max) * 100));
+      return `<div class="playtime-bar${day.seconds === 0 ? ' playtime-bar--empty' : ''}" style="height: ${pct}%"
+                   title="${escapeHtml(day.day)}: ${escapeHtml(formatPlaytime(day.seconds))}"></div>`;
+    }).join('');
+    const totalChip = root.querySelector('[data-playtime-total]');
+    if (totalChip) {
+      totalChip.hidden = false;
+      totalChip.textContent = `${formatPlaytime(total)} total`;
+    }
+  };
+
+  // ---------------------------------------------------------------- backups
+
+  const BACKUP_KINDS = {
+    'wipe': { label: 'Wipe', icon: 'eraser' },
+    'stats.reset': { label: 'Stats reset', icon: 'rotate' },
+    'advancements.reset': { label: 'Advancements reset', icon: 'star' },
+    'restore': { label: 'Restore', icon: 'undo' },
+  };
+
+  const loadBackups = async () => {
+    if (!canRestore || !uuidValid) {
+      return;
+    }
+    try {
+      const data = await api.backups(uuid);
+      if (disposed) {
+        return;
+      }
+      backups = data.backups || [];
+      renderBackups();
+    } catch {
+      // The backups panel simply stays empty on failure.
+    }
+  };
+
+  const renderBackups = () => {
+    const panel = root.querySelector('#backups-panel');
+    const body = root.querySelector('#backups-body');
+    const count = root.querySelector('#backups-count');
+    if (!panel || !body || !canRestore) {
+      return;
+    }
+    panel.hidden = false;
+    const restorable = backups.filter((backup) => backup.status === 'ready' && backup.hasFile);
+    if (count) {
+      count.innerHTML = restorable.length
+          ? `<span class="chip chip--sm">${restorable.length} restorable</span>`
+          : '';
+    }
+    if (!backups.length) {
+      body.innerHTML = `<div class="empty-state">
+        <span class="empty-state__icon">${icon('history', 22)}</span>
+        <h3>No backups yet</h3>
+        <p>Wipes and resets save a snapshot here automatically before changing anything.</p>
+      </div>`;
+      return;
+    }
+    body.innerHTML = backups.map((backup) => {
+      const meta = BACKUP_KINDS[backup.kind] || { label: backup.kind, icon: 'history' };
+      const canRestoreRow = backup.status === 'ready' && backup.hasFile;
+      return `<div class="backup-row">
+        <span class="backup-row__icon">${icon(meta.icon, 16)}</span>
+        <div class="backup-row__main">
+          <strong>${escapeHtml(meta.label)}</strong>
+          <span class="backup-row__sub" title="${escapeHtml(formatDateTime(backup.createdAt) || '')}">
+            ${escapeHtml(relativeTime(backup.createdAt) || '')} · by ${escapeHtml(backup.actorName)} · snapshot #${backup.id}
+          </span>
+        </div>
+        <div class="backup-row__actions">
+          ${backup.status !== 'ready' ? `<span class="pill pill--neutral pill--sm">${escapeHtml(backup.status)}</span>` : ''}
+          ${backup.status === 'ready' && !backup.hasFile ? '<span class="pill pill--neutral pill--sm" title="The snapshot file is no longer on disk">missing file</span>' : ''}
+          ${canRestoreRow ? `<button type="button" class="btn btn--secondary btn--sm" data-action="restore-backup" data-id="${backup.id}">${icon('undo', 14)}<span>Restore</span></button>` : ''}
+        </div>
+      </div>`;
+    }).join('');
+  };
+
+  const confirmRestore = (backup) => {
+    if (!player) {
+      return;
+    }
+    const meta = BACKUP_KINDS[backup.kind] || { label: backup.kind };
+    openDialog({
+      title: 'Restore backup',
+      subtitle: `Roll ${player.name} back to the state captured ${relativeTime(backup.createdAt) || 'recently'}.`,
+      confirmLabel: 'Restore',
+      danger: true,
+      bodyHtml: `<p class="modal-paragraph">This applies the <strong>${escapeHtml(meta.label)}</strong> snapshot: inventory, ender chest, position, vitals, effects, advancements and the kills/deaths statistics. The current state is saved as a new backup first, so the restore itself is undoable.</p>
+        <p class="field-hint">Aggregate counters (blocks mined, distance travelled, items used/picked up, mob kills) are distributed across thousands of per-material statistics and cannot be written back through the server API — they stay as they are.</p>`,
+      onSubmit: async () => {
+        try {
+          const result = await api.restoreBackup(uuid, backup.id);
+          if (result?.queued) {
+            toast(`Restore queued — applies when ${player.name} next joins.`, 'success');
+          } else {
+            toast('Player restored from backup.', 'success');
+          }
+          loadBackups();
+          load({ quiet: true });
+          return false;
+        } catch (err) {
+          if (err.status !== 401) {
+            toast(err.message, 'danger');
+          }
+          return true;
+        }
+      },
+    });
   };
 
   const renderPlayerActions = () => {
@@ -511,6 +661,7 @@ export function mountProfile(root, ctx) {
       renderStats();
       renderPlayerActions();
       renderModeration();
+      renderBackups();
     }
   };
 
@@ -632,6 +783,7 @@ export function mountProfile(root, ctx) {
   const afterAction = () => {
     load({ quiet: true });
     inventoryController?.refresh({ quiet: true });
+    loadBackups();
   };
 
   const runAction = ({ title, subtitle, confirmLabel, danger = false, withDuration = false, successMessage, call }) => {
@@ -853,6 +1005,12 @@ export function mountProfile(root, ctx) {
       if (item) {
         openCancelPendingDialog(item, { player, onDone: afterAction });
       }
+    } else if (name === 'restore-backup') {
+      const id = Number(action.dataset.id);
+      const backup = backups.find((entry) => entry.id === id);
+      if (backup) {
+        confirmRestore(backup);
+      }
     } else if (name.startsWith('act-')) {
       openActionDialog(name.slice(4), {
         player,
@@ -898,6 +1056,7 @@ export function mountProfile(root, ctx) {
   ctx.setTitle('Player profile');
   renderBody();
   load();
+  loadBackups();
 
   return () => {
     disposed = true;
