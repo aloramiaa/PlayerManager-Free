@@ -213,4 +213,27 @@ export const api = {
 
   securityOverview: () => request('/api/security/overview'),
   revokeSession: (id) => request(`/api/security/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  logsStatus: () => request('/api/logs/status'),
+  logs: ({ type = 'blocks', player = '', hours = 24, page = 1 } = {}) => {
+    const params = new URLSearchParams();
+    params.set('type', type);
+    if (player) {
+      params.set('player', player);
+    }
+    params.set('hours', String(hours));
+    if (page > 1) {
+      params.set('page', String(page));
+    }
+    return request(`/api/logs?${params.toString()}`);
+  },
+  logsExportUrl: ({ type = 'blocks', player = '', hours = 24 } = {}) => {
+    const params = new URLSearchParams();
+    params.set('type', type);
+    if (player) {
+      params.set('player', player);
+    }
+    params.set('hours', String(hours));
+    return `/api/logs/export.csv?${params.toString()}`;
+  },
 };

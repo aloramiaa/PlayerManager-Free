@@ -24,7 +24,12 @@ public record PluginConfig(
         boolean updatesAutoInstall,
         String updatesApiUrl,
         boolean terminalAnimation,
-        int backupRetentionDays
+        int backupRetentionDays,
+        String coreProtectMode,
+        int logsDefaultHours,
+        int logsMaxHours,
+        int logsPageSize,
+        java.util.List<String> logsSensitiveRoles
 ) {
 
     public static PluginConfig from(FileConfiguration config) {
@@ -60,6 +65,21 @@ public record PluginConfig(
         int backupRetention = MathCompat.clamp(config.getInt("backups.retention-days", 30), 0, 365);
         boolean assetsAcceptDownload = config.getBoolean("assets.accept-download", false);
 
+        String coreProtectMode = config.getString("coreprotect.enabled", "auto").trim().toLowerCase(java.util.Locale.ROOT);
+        if (!coreProtectMode.equals("auto") && !coreProtectMode.equals("true") && !coreProtectMode.equals("false")) {
+            throw new IllegalArgumentException("coreprotect.enabled must be one of auto, true, false");
+        }
+        int logsMaxHours = MathCompat.clamp(config.getInt("coreprotect.max-hours", 168), 1, 24 * 30);
+        int logsDefaultHours = MathCompat.clamp(config.getInt("coreprotect.default-hours", 24), 1, logsMaxHours);
+        int logsPageSize = MathCompat.clamp(config.getInt("coreprotect.page-size", 50), 10, 200);
+        java.util.List<String> logsSensitiveRoles = config.getStringList("coreprotect.sensitive-roles").stream()
+                .map(role -> role == null ? "" : role.trim().toLowerCase(java.util.Locale.ROOT))
+                .filter(role -> !role.isEmpty())
+                .toList();
+        if (logsSensitiveRoles.isEmpty()) {
+            logsSensitiveRoles = java.util.List.of("owner", "admin");
+        }
+
         return new PluginConfig(
                 bind,
                 port,
@@ -78,7 +98,12 @@ public record PluginConfig(
                 config.getBoolean("updates.auto-install", true),
                 updatesApiUrl,
                 config.getBoolean("terminal.animation", true),
-                backupRetention
+                backupRetention,
+                coreProtectMode,
+                logsDefaultHours,
+                logsMaxHours,
+                logsPageSize,
+                logsSensitiveRoles
         );
     }
 

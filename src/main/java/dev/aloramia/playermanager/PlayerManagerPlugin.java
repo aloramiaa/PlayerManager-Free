@@ -87,6 +87,8 @@ public final class PlayerManagerPlugin extends JavaPlugin {
     private ApiTokenService apiTokenService;
     private WebServer webServer;
     private AssetService assetService;
+    private dev.aloramia.playermanager.logs.CoreProtectHook coreProtectHook;
+    private dev.aloramia.playermanager.logs.PlayerLogsService playerLogsService;
     private BukkitTask maintenanceTask;
     private UpdateService updateService;
 
@@ -163,6 +165,18 @@ public final class PlayerManagerPlugin extends JavaPlugin {
         staffService = new StaffService(database, new dev.aloramia.playermanager.auth.PasswordHasher());
         chatService = new ChatService(database, liveEvents, pluginConfig.chatLogLimit(), getLogger());
         chatService.pruneHistory();
+        // Optional CoreProtect integration: only build the logs service when CoreProtect
+        // is confirmed present and healthy, so servers without it never load its classes.
+        coreProtectHook = new dev.aloramia.playermanager.logs.CoreProtectHook(pluginConfig, getLogger());
+        coreProtectHook.init();
+        if (coreProtectHook.available()) {
+            try {
+                playerLogsService = new dev.aloramia.playermanager.logs.PlayerLogsService(coreProtectHook, pluginConfig);
+            } catch (Throwable failure) {
+                getLogger().log(java.util.logging.Level.WARNING, "[PlayerManager-Free] Failed to initialise the CoreProtect integration; the Logs tab will be unavailable.", failure);
+                playerLogsService = null;
+            }
+        }
         discordService = new DiscordService(pluginConfig, getLogger());
         reportService = new ReportService(database, liveEvents, discordService);
 
@@ -180,6 +194,7 @@ public final class PlayerManagerPlugin extends JavaPlugin {
         new SecurityRoutes(database, auditService).register(router);
         new ReportRoutes(reportService).register(router);
         new LiveRoutes(chatService, this, pluginConfig).register(router);
+        new dev.aloramia.playermanager.web.LogsRoutes(playerLogsService).register(router);
 
         assetService = new AssetService(getDataFolder().toPath(), ServerCompat.minecraftVersion(),
                 PotionColors.capture(), getLogger());

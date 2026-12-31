@@ -158,3 +158,41 @@ and can never leave the server without a loadable plugin. Full details:
 
 Colors are truecolor ANSI and only emitted when a real console is attached —
 under `nohup`/systemd the output stays plain text for clean log files.
+## `coreprotect`
+
+Optional [CoreProtect integration](LOGS.md) — the **Logs** tab reads CoreProtect's
+database (v24+), so nothing is duplicated and no extra data is stored by the panel.
+
+```yaml
+coreprotect:
+  # auto  = enable the Logs tab when CoreProtect is installed (default)
+  # true  = behave as if required (startup warning when missing)
+  # false = disabled entirely, the Logs tab is hidden
+  enabled: auto
+
+  # Default lookback window for queries (hours).
+  default-hours: 24
+  # Maximum lookback window allowed for a query (hours). 168 = 7 days.
+  max-hours: 168
+  # Rows returned per page.
+  page-size: 50
+
+  # Roles allowed to view commands, chat and session logs. Blocks and items
+  # are visible to everyone with the logs permission; commands/chat/sessions
+  # can expose private conversations, so they default to owner and admin.
+  sensitive-roles:
+    - owner
+    - admin
+```
+
+| Key | Default | Notes |
+| --- | --- | --- |
+| `coreprotect.enabled` | `auto` | `auto` / `true` / `false` |
+| `coreprotect.default-hours` | `24` | Clamped to `[1, max-hours]` |
+| `coreprotect.max-hours` | `168` | Clamped to `[1, 720]` |
+| `coreprotect.page-size` | `50` | Clamped to `[10, 200]` |
+| `coreprotect.sensitive-roles` | `owner, admin` | Names of roles allowed to see commands/chat/sessions |
+
+The Logs endpoints also enforce the `playermanager.logs.view` and
+`playermanager.logs.sensitive` permissions independently of this list — the UI
+and the config only relax the *sensitive* gate, never the base one.

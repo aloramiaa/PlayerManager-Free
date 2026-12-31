@@ -118,6 +118,19 @@ The console sender (permission + `console.enabled` required) dispatches on the
 Paper main thread with a 10-second timeout and echoes each command and result
 in the panel.
 
+## Logs
+
+![Logs](../assets/screenshots/logs.png)
+
+Available when [CoreProtect](https://modrinth.com/plugin/coreprotect) (v24+) is
+installed; otherwise the tab explains itself in an empty state. Type tabs on the
+left of the toolbar (Blocks, Containers, Items, Inventory, Commands, Chat,
+Sessions — the last three only for roles with the sensitive permission), a
+player-name filter and a time window on the right, CSV export, and the table
+itself: when · player · action · position (`world x, y, z`) · detail
+(amount × item, or the command/chat text) · rollback marker. A **Logs** button
+on every player profile deep-links here with the filter pre-filled.
+
 ## Staff
 
 ![Staff](../assets/screenshots/staff.png)

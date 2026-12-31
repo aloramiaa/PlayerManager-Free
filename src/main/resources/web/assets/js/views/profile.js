@@ -144,6 +144,9 @@ function profileHtml(player, lastIp) {
             <code>${escapeHtml(uuid)}</code>
             <button type="button" class="copy-btn" data-action="copy-uuid" data-copy="${escapeHtml(uuid)}" aria-label="Copy player UUID" title="Copy UUID">${icon('copy', 15)}</button>
           </div>
+          <div class="profile-logs-row">
+            <button type="button" class="btn btn--secondary btn--sm" data-action="view-logs" title="Open filtered CoreProtect logs for this player">${icon('logs', 15)}<span>View CoreProtect logs</span></button>
+          </div>
         </div>
       </div>
     </section>
@@ -997,6 +1000,8 @@ export function mountProfile(root, ctx) {
       copyUuid(action);
     } else if (name === 'revoke-punishment') {
       revokePunishment(Number(action.dataset.id));
+    } else if (name === 'view-logs') {
+      ctx.navigate(`/logs?player=${encodeURIComponent(player.name)}`);
     } else if (name === 'delete-note') {
       deleteNote(Number(action.dataset.id));
     } else if (name === 'cancel-pending') {

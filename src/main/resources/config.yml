@@ -71,3 +71,28 @@ terminal:
 backups:
   # Delete backups older than this many days at startup (0 = keep forever).
   retention-days: 30
+
+# CoreProtect integration (optional) — the "Logs" tab.
+# Player Logs reads CoreProtect's database directly; nothing is duplicated and
+# no extra data is stored by PlayerManager-Free. Requires CoreProtect v24+.
+coreprotect:
+  # auto  = enable the Logs tab when CoreProtect is installed (default)
+  # true  = behave as if required (startup warning when missing)
+  # false = disabled entirely, the Logs tab is hidden
+  enabled: auto
+
+  # Default lookback window for queries (hours).
+  default-hours: 24
+  # Maximum lookback window allowed for a query (hours). 168 = 7 days.
+  max-hours: 168
+  # Rows returned per page.
+  page-size: 50
+
+  # Roles allowed to view commands, chat and session logs. Blocks and items
+  # are visible to everyone with the logs permission; commands/chat/sessions
+  # can expose private conversations, so they default to owner and admin.
+  # Built-in role names on fresh installs: owner, admin. Add custom role
+  # names here to grant them access too.
+  sensitive-roles:
+    - owner
+    - admin

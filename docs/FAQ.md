@@ -104,6 +104,12 @@ shows the last few entries as a live **Recent activity** feed.
 
 ## Data & privacy
 
+**Does the panel log what players break and say?**
+Not on its own — but if you install [CoreProtect](https://modrinth.com/plugin/coreprotect) (v24+), the optional **Logs** tab reads its database: blocks (with coordinates), containers, items, inventory, commands, chat and sessions. See [Player Logs](LOGS.md). Without CoreProtect the tab is simply absent.
+
+**Do I need CoreProtect?**
+No. The panel never requires it; the Logs tab is an integration, not a dependency. Block logging with coordinates, command history and rollbacks are CoreProtect's job — this plugin just shows that data nicely.
+
 **Who can see chat?**
 Anyone with the moderation view permission. Chat is captured for staff
 monitoring; if that doesn't fit your server, don't install the panel or don't

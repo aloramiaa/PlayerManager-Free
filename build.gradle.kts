@@ -24,10 +24,15 @@ repositories {
     maven("https://repo.papermc.io/repository/maven-public/") {
         name = "papermc"
     }
+    maven("https://maven.playpro.com/") {
+        name = "playpro"
+    }
 }
 
 dependencies {
     compileOnly("io.papermc.paper:paper-api:$paperApiVersion")
+    // Optional CoreProtect integration (Player Logs). Compile-only: the real plugin is provided by the server.
+    compileOnly("net.coreprotect:coreprotect:24.1")
 
     implementation("org.xerial:sqlite-jdbc:3.55.0.0")
     implementation("com.google.code.gson:gson:2.15.0")

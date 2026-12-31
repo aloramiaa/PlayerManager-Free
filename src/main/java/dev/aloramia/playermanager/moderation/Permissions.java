@@ -44,6 +44,9 @@ public final class Permissions {
     public static final String CONSOLE = "playermanager.console";
     public static final String REPORT = "playermanager.report";
 
+    public static final String LOGS_VIEW = "playermanager.logs.view";
+    public static final String LOGS_SENSITIVE = "playermanager.logs.sensitive";
+
     private Permissions() {
     }
 

@@ -11,6 +11,7 @@ import { mountStaff } from './views/staff.js';
 import { mountReports } from './views/reports.js';
 import { mountLive } from './views/live.js';
 import { mountSecurity } from './views/security.js';
+import { mountLogs } from './views/logs.js';
 
 const ITEM_PLACEHOLDER = '/assets/item-placeholder.svg';
 
@@ -38,6 +39,7 @@ const NAV_ITEMS = [
   { path: '/stats', label: 'Stats', icon: 'chart' },
   { path: '/reports', label: 'Reports', icon: 'flag' },
   { path: '/live', label: 'Live', icon: 'radio' },
+  { path: '/logs', label: 'Logs', icon: 'logs' },
   { path: '/staff', label: 'Staff', icon: 'key' },
   { path: '/security', label: 'Security', icon: 'shield-check', ownerOnly: true },
 ];
@@ -45,7 +47,7 @@ const NAV_ITEMS = [
 const NAV_GROUPS = [
   { label: 'Panel', paths: ['/overview', '/players'] },
   { label: 'Moderation', paths: ['/moderation', '/reports'] },
-  { label: 'Operations', paths: ['/stats', '/live'] },
+  { label: 'Operations', paths: ['/stats', '/live', '/logs'] },
   { label: 'Team', paths: ['/staff', '/security'] },
 ];
 
@@ -63,6 +65,7 @@ const ROUTES = [
   { pattern: /^\/stats\/?$/, crumb: 'Stats', title: 'Stats', nav: '/stats', mount: mountStats },
   { pattern: /^\/reports\/?$/, crumb: 'Reports', title: 'Reports', nav: '/reports', mount: mountReports },
   { pattern: /^\/live\/?$/, crumb: 'Live', title: 'Live Chat & Console', nav: '/live', mount: mountLive },
+  { pattern: /^\/logs\/?$/, crumb: 'Logs', title: 'Player Logs', nav: '/logs', mount: mountLogs },
   { pattern: /^\/staff\/?$/, crumb: 'Staff', title: 'Staff Management', nav: '/staff', mount: mountStaff },
   { pattern: /^\/security\/?$/, crumb: 'Security', title: 'Security', nav: '/security', mount: mountSecurity },
 ];
@@ -737,7 +740,7 @@ function handleAuthenticated(data, wasSetup) {
   setCsrfToken(data.csrfToken);
 
   const current = window.location.pathname + window.location.search;
-  const target = /^\/(overview|players|moderation|stats|reports|live|staff)(\/|$)/.test(window.location.pathname) ? current : '/overview';
+  const target = /^\/(overview|players|moderation|stats|reports|live|logs|staff)(\/|$)/.test(window.location.pathname) ? current : '/overview';
   window.history.replaceState(null, '', target);
 
   mountShell();

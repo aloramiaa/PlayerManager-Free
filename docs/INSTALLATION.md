@@ -114,6 +114,11 @@ plugins/PlayerManager-Free/
 └── backups/        # gzipped player snapshots taken before destructive actions
 ```
 
+Optional integrations never write into this folder beyond the above. For
+[CoreProtect](https://modrinth.com/plugin/coreprotect) (v24+), install it as
+its own plugin and the panel gains a **Logs** tab that reads CoreProtect's
+database — see [Player Logs](LOGS.md).
+
 Back up `data.db` (and the folder, ideally) like you back up the world — it
 holds your panel accounts, punishments, notes and audit history. Player game
 data itself is never stored here; the panel reads and writes through the

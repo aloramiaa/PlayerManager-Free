@@ -6768,3 +6768,42 @@ a.punishment__target:hover {
     justify-content: flex-end;
   }
 }
+
+/* ==========================================================================
+   Logs — CoreProtect player logs
+   ========================================================================== */
+
+.logs-toolbar__trailing {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cell-detail {
+  max-width: 420px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--text-soft);
+  font-size: 12.5px;
+}
+
+.logs-table code.coord {
+  color: var(--text-soft);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.profile-logs-row {
+  margin-top: 12px;
+}
+
+@media (max-width: 640px) {
+  .logs-toolbar__trailing {
+    width: 100%;
+  }
+
+  .logs-toolbar__trailing .search-field {
+    flex: 1 1 100%;
+  }
+}

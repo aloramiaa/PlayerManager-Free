@@ -36,6 +36,7 @@ src/main/java/dev/aloramia/playermanager/
 ├── db/                        SQLite (WAL), serialized access, versioned migrations
 ├── inventory/                 rules, service, snapshots, item codec
 ├── live/                      chat capture + persistence
+├── logs/                      optional CoreProtect integration (hook, service, pure helpers)
 ├── moderation/                punishments, notes, audit, IP tracking, rules, enforcement listener
 ├── player/                    directory, session listener
 ├── reports/                   report service, Discord webhook
@@ -58,7 +59,7 @@ scripts/test-server.sh         local Paper test server helper
 
 ## Tests
 
-`./gradlew test` runs the JUnit 5 suite — hashing, sessions, setup codes,
+`./gradlew test` runs the JUnit 6 suite — hashing, sessions, setup codes, and the logs helpers (type parsing, CSV escaping, time normalization) among others,
 rate limiting, migrations, skin URL validation, icon extraction (models,
 tints, special models, potion variants, legacy and modern client layouts),
 asset download/verification/index reuse, icon route containment, config

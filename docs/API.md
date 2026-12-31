@@ -367,6 +367,26 @@ every 15s. Events: `connected`, `server.status`, `players.changed`,
 `audit.entry` fires whenever the panel writes an audit record; the payload
 matches the audit object returned by `GET /api/audit`.
 
+## Logs
+
+Optional, requires [CoreProtect](LOGS.md) v24+ on the server; without it every
+route below responds `200` with `available: false` (the panel hides the tab).
+
+- `GET /api/logs/status` 🔒 — availability, visible types, page config:
+  `{ available: bool, types: [{ id, label, sensitive, visible }], sensitiveVisible: bool, hours: { default, max }, pageSize: int }`.
+  Types with `visible: false` are filtered by your permissions.
+- `GET /api/logs?type=blocks&player=Notch&hours=24&page=1` 🔒 · `…logs.view`.
+  `type` is one of `blocks | containers | items | inventory | commands | chat | sessions`;
+  `commands`/`chat`/`sessions` additionally require `…logs.sensitive` or a role in
+  `coreprotect.sensitive-roles`. `hours` defaults to `coreprotect.default-hours`
+  (clamped to `max-hours`); `player` is an exact username; `page` is 1-based with no totals (`hasMore` signals another page).
+  Returns
+  `{ available: bool, type, player, hours, page, pageSize, hasMore, items: [ { time, player, action, world, x, y, z, detail, rolledBack } ], exportUrl }`.
+  `time` is epoch milliseconds; `GET /api/logs/export.csv?...(global)` downloads the same slice (≤5000 rows) as
+  `text/csv` with `Content-Disposition: attachment`.
+- Errors: `400 unknown_log_type` on an unknown `type`, `403 permission_denied`
+  without `playermanager.logs.view` (or for sensitive types without sensitive access).
+
 ## Examples
 
 ```bash
