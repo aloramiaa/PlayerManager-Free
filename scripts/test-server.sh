@@ -18,7 +18,9 @@ PLUGIN_DIR="$SERVER_DIR/plugins"
 PANEL_PORT="${PANEL_PORT:-18080}"
 GAME_PORT="${GAME_PORT:-25575}"
 MEMORY="${MEMORY:-1536M}"
-USER_AGENT="PlayerManager-Free/0.5.0 (local test server; aloramia)"
+ASSETS_ACCEPT_DOWNLOAD="${ASSETS_ACCEPT_DOWNLOAD:-true}"
+PLUGIN_VERSION="$(sed -n 's/^version=//p' "$ROOT/gradle.properties" | tr -d '\r')"
+USER_AGENT="PlayerManager-Free/${PLUGIN_VERSION:-dev} (local test server; aloramia)"
 
 prepare() {
   mkdir -p "$SERVER_DIR" "$PLUGIN_DIR"
@@ -68,6 +70,8 @@ web:
   session-hours: 12
   secure-cookies: false
   public-url: ""
+assets:
+  accept-download: ${ASSETS_ACCEPT_DOWNLOAD}
 skins:
   enabled: true
   cache-hours: 24

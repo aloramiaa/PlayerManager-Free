@@ -38,7 +38,7 @@ It never touches `.dat` files either. Every change goes through the Paper API on
 
 1. Grab the jar from the [latest release](https://github.com/aloramiaa/PlayerManager-Free/releases) (or [build it](docs/BUILDING.md)).
 2. Put it in `plugins/` and start Paper **26.3** on **Java 25**. The first start writes `config.yml` and disables the plugin until you accept the [Minecraft EULA](https://aka.ms/MinecraftEULA) by setting `assets.accept-download: true` (the console prints the exact block to add).
-3. Restart Paper. On first start with the gate open the plugin downloads the official client jar (~50 MB) from Mojang and extracts item icons in the background; offline servers can pre-place `assets/clients/client-<version>.jar`.
+3. Restart Paper. On first start with the gate open the plugin downloads the official client jar (~40 MB) from Mojang and extracts item icons in the background; offline servers can pre-place `assets/clients/client-<version>.jar`.
 4. Open the URL the console prints, enter the one-time setup code, pick your owner account.
 
 ```text

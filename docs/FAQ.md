@@ -27,7 +27,7 @@ assets:
   accept-download: true
 ```
 
-On first start with the gate open, the plugin downloads the client jar (~50 MB) from Mojang over HTTPS, verifies its size and SHA-1, and extracts icons in the background. Offline servers can pre-place `assets/clients/client-<version>.jar`; the gate still applies. If the download fails, the panel keeps running with placeholder icons and the console logs the hosts to allowlist.
+On first start with the gate open, the plugin downloads the client jar (~40 MB) from Mojang over HTTPS, verifies its size and SHA-1, and extracts icons in the background. Offline servers can pre-place `assets/clients/client-<version>.jar`; the gate still applies. If the download fails, the panel keeps running with placeholder icons and the console logs the hosts to allowlist.
 
 **Will it slow my server down?**
 No. SQLite runs in WAL mode with a single serialized writer, status snapshots

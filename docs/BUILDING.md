@@ -41,7 +41,7 @@ src/main/java/dev/aloramia/playermanager/
 src/main/resources/
 ├── web/                       the panel: plain ES modules, CSS, bundled Inter font,
 │                              vendored skinview3d/Three.js (MIT, notices included), favicon
-├── db/migrations/             V1..V6 SQL migrations
+├── db/migrations/             V1..V7 SQL migrations
 ├── config.yml                 defaults, written on first start
 └── paper-plugin.yml           plugin metadata
 
@@ -70,6 +70,12 @@ Defaults: panel `http://127.0.0.1:18080`, game port `25575`, 1536M heap.
 Override with `PANEL_PORT`, `GAME_PORT`, `MEMORY`. Offline mode, flat world,
 disposable — everything lives in the git-ignored `.server/` directory.
 
+The generated disposable config sets `assets.accept-download: true` (like the
+test server's `eula=true`) so runtime icons work out of the box. Set
+`ASSETS_ACCEPT_DOWNLOAD=false` when preparing or delete the `.server` config
+to test the closed EULA gate; the console prints the upgrade guidance and the
+panel stays off.
+
 ## Vendored assets & licenses
 
 - **Minecraft item icons** — no Mojang texture assets are redistributed;
@@ -86,6 +92,6 @@ disposable — everything lives in the git-ignored `.server/` directory.
 
 1. Bump `version` in `gradle.properties`.
 2. `./gradlew clean build` — confirm the suite passes.
-3. Update the README roadmap and write release notes.
+3. Update the README roadmap, docs and release notes.
 4. Tag `v<version>`, build the jar, attach it to the GitHub release with the
    SHA-256 of the jar.

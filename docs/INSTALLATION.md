@@ -12,7 +12,7 @@ SQLite, Gson, the 3D viewer, the web panel and its font are packaged inside
 the jar. Minecraft item icons are **not** bundled: they are extracted at
 runtime from the official client jar for your server version (like BlueMap),
 so the first start needs outbound HTTPS access to Mojang's
-`piston-meta.mojang.com` and `piston-data.mojang.com` (about 50 MB) — or you
+`piston-meta.mojang.com` and `piston-data.mojang.com` (about 40 MB) — or you
 can provide the client jar yourself. See [Item icons and the EULA](#item-icons-and-the-eula).
 
 ## Install

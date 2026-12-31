@@ -14,7 +14,8 @@ location of the player's current world.
 
 **Advancements** — every completed advancement with title, description, frame
 type (task / goal / challenge), icon and first-seen time, plus total and
-percentage completion.
+percentage completion. Advancement icons use the same runtime-extracted icon
+set as the inventory, with the placeholder sprite until extraction completes.
 
 ## Live vs snapshot
 

@@ -19,7 +19,7 @@ The flow, step by step:
 2. **Compare** — semantic-ish version comparison (`1.2.0` beats `1.1.9`;
    missing components count as zero; pre-release suffixes order below the
    plain release). Equal or older? Nothing happens, you get
-   `Up to date — v1.1.1 is the latest release.`
+   `Up to date — v1.3.1 is the latest release.`
 3. **Download** — the asset is fetched to
    `plugins/PlayerManager-Free/updates/incoming-<version>.tmp` with a 32 MB
    safety cap.
@@ -35,7 +35,7 @@ The flow, step by step:
    loadable jar on disk — the update can never brick the plugin.
 
 After a successful install the console says
-`v1.2.0 installed on disk — restart the server to run it.` Restart whenever
+`v1.3.1 installed on disk — restart the server to run it.` Restart whenever
 it suits you.
 
 ### Commands
@@ -112,7 +112,7 @@ version, panel URL and (on first run) the one-time setup code:
 |_| |_\__,_|\_, \___|_| |_|  |_\__,_|_||_\__,_\__, \___|_|
             |__/                              |___/
 
-  PlayerManager-Free  v1.2.0  ·  by aloramia  ·  Paper 26.3
+  PlayerManager-Free  v1.3.1  ·  by aloramia  ·  Paper 26.3
   Panel:  http://localhost:8080
   Setup code:  XXXXX-XXXXX
 ```
