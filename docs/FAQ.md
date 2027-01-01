@@ -19,15 +19,24 @@ By design. Panel access is a staff concern, not a player concern. You get one
 owner account (created with the one-time setup code) plus as many staff
 accounts and roles as you want.
 
-**Why did the plugin disable itself after updating?**
-Since v1.3.1 item icons are extracted at runtime from Mojang's client jar instead of being bundled, behind an explicit EULA gate. Existing `config.yml` files have no `assets:` section, so `assets.accept-download` defaults to `false` and the plugin refuses to enable (the web panel does not start either). Add this to `config.yml`, confirm you accept the [Minecraft EULA](https://aka.ms/MinecraftEULA), and restart:
+**Why is the panel stuck in "first-run setup mode"?**
+Since v1.3.1 item icons are extracted at runtime from Mojang's client jar instead of being bundled, behind an explicit EULA gate. While `assets.accept-download` is `false` the plugin runs in **first-run setup mode**: the panel is reachable but restricted (wizard, sign-in and settings only) until the EULA is accepted. On a fresh install the **first-run wizard** walks you through it — open the panel, enter the setup code from the console, accept the EULA, watch the client jar (~40 MB) download with live progress, then create the owner account; the plugin finishes starting without a restart. Prefer a file? Add this to `config.yml` and restart:
 
 ```yaml
 assets:
   accept-download: true
 ```
 
-On first start with the gate open, the plugin downloads the client jar (~40 MB) from Mojang over HTTPS, verifies its size and SHA-1, and extracts icons in the background. Offline servers can pre-place `assets/clients/client-<version>.jar`; the gate still applies. If the download fails, the panel keeps running with placeholder icons and the console logs the hosts to allowlist.
+Existing configs created by v1.3.0 or earlier have no `assets:` section, so they default to `false` after an upgrade. Turning the flag back off puts the plugin in setup mode again — a signed-in owner can finish the wizard from the panel without a setup code. If the download fails, the panel keeps running with placeholder icons and the console logs the hosts to allowlist; offline servers can pre-place `assets/clients/client-<version>.jar`.
+
+**Why is the Economy card (or groups card, or Logs tab) missing?**
+Each optional integration shows up only when its host plugin is present and healthy: Economy needs Vault **plus** an economy provider (EssentialsX, CMI, …), groups need LuckPerms, real skins need SkinsRestorer, Logs need CoreProtect v24+. Check the **Integrations** card on the Security page (owner-only) — it lists every hook with its version and a plain reason when something is missing. Every integration also has an `enabled: auto|true|false` toggle in `config.yml` (or the Settings page).
+
+**Why does the panel show the wrong skin for a player?**
+On offline-mode servers the skin a player actually wears usually comes from SkinsRestorer, not Mojang. Install SkinsRestorer and the panel renders the real server skin (heads and the 3D model) automatically; without it, offline-mode servers get deterministic placeholder skins. Check the **Integrations** card to see whether SkinsRestorer was detected.
+
+**Can I edit the config from the panel?**
+Yes — the owner-only **Settings** page edits every configurable option, validates before writing, and preserves the comments in `config.yml`. Changes apply on the next restart (the page says which ones matter). The EULA toggle keeps its own explicit acceptance ceremony.
 
 **Will it slow my server down?**
 No. SQLite runs in WAL mode with a single serialized writer, status snapshots

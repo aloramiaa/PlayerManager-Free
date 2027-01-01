@@ -105,8 +105,9 @@ recipe pointed at each Paper line from the Fill API.
 The generated disposable config sets `assets.accept-download: true` (like the
 test server's `eula=true`) so runtime icons work out of the box. Set
 `ASSETS_ACCEPT_DOWNLOAD=false` when preparing or delete the `.server` config
-to test the closed EULA gate; the console prints the upgrade guidance and the
-panel stays off.
+to test the first-run setup mode: the console prints the setup code, and the
+panel answers only the wizard/sign-in/settings endpoints until the wizard
+completes.
 
 ## Vendored assets & licenses
 

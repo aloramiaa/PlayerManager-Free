@@ -6,8 +6,8 @@ straight to a feature if you already know what you're looking for.
 
 | Doc | What's inside |
 | --- | --- |
-| [Installation](INSTALLATION.md) | Requirements, the `assets.accept-download` EULA gate, runtime icon extraction, setup code, updates, uninstall, reverse proxy & HTTPS |
-| [Configuration](CONFIGURATION.md) | Every `config.yml` key, the `assets` gate, Discord webhooks, chat retention, the console kill switch |
+| [Installation](INSTALLATION.md) | Requirements, the first-run wizard and EULA acceptance, runtime icon extraction, setup code, updates, uninstall, reverse proxy & HTTPS |
+| [Configuration](CONFIGURATION.md) | Every `config.yml` key, the settings-page editor, integration toggles (economy, LuckPerms, SkinsRestorer, CoreProtect), Discord webhooks, chat retention, the console kill switch |
 | [Panel tour](PANEL-TOUR.md) | Screen-by-screen walkthrough with screenshots |
 | [Moderation](MODERATION.md) | Punishments, mutes (yes, including PMs), bans, IP bans, pardons, notes, audit log, whitelist |
 | [Player actions](PLAYER-ACTIONS.md) | Every action, the offline queue, backups, wipes and resets, validation limits |

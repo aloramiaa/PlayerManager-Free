@@ -4,6 +4,11 @@ All settings live in `plugins/PlayerManager-Free/config.yml`. The file is
 written on first start with sane defaults; edit it and restart the server —
 the plugin reads config at startup only.
 
+Since v2.2 you can also edit most of it from the panel itself: the owner-only
+**Settings** page validates every value, writes it back to `config.yml` in
+place (comments preserved) and tells you what needs a restart. Keys added by
+newer versions are merged into existing config files automatically at startup.
+
 ```yaml
 web:
   bind: "127.0.0.1"
@@ -18,6 +23,19 @@ assets:
 skins:
   enabled: true
   cache-hours: 24
+  history:
+    enabled: true
+    retention-days: 90
+
+skinsrestorer:
+  enabled: auto
+
+economy:
+  enabled: auto
+  max-amount: 1000000000
+
+luckperms:
+  enabled: auto
 
 playtime-checkpoint-seconds: 60
 
@@ -49,19 +67,24 @@ backups:
 
 | Key | Default | Notes |
 | --- | --- | --- |
-| `accept-download` | `false` | Hard EULA gate for item icons. The plugin does not bundle Minecraft icon textures; it extracts them at runtime from the official client jar for your server version (the same approach BlueMap uses). Set this to `true` only if you accept the [Minecraft EULA](https://aka.ms/MinecraftEULA). |
+| `accept-download` | `false` | EULA gate for item icons. The plugin does not bundle Minecraft icon textures; it extracts them at runtime from the official client jar for your server version (the same approach BlueMap uses). Set this to `true` only if you accept the [Minecraft EULA](https://aka.ms/MinecraftEULA). |
 
-**While `accept-download` is `false` the plugin does not enable.** The web
-panel does not start, no listener runs, and the only things that happen are
-reading `config.yml`, printing guidance to the console, and disabling the
-plugin. Existing configs created by v1.3.0 or earlier have no `assets:`
-section, so they default to `false` after an upgrade — add the two lines
-below and restart:
+**While `accept-download` is `false` the plugin runs in first-run setup
+mode** (since v2.2; before that it disabled itself entirely). The web panel
+starts but restricted — only the wizard, sign-in and settings endpoints
+answer — and no player tracking, commands, listeners or jobs run. Accept the
+EULA in the wizard (recommended: live download progress, no restart needed),
+or add the two lines below and restart:
 
 ```yaml
 assets:
   accept-download: true
 ```
+
+Existing configs created by v1.3.0 or earlier have no `assets:` section and
+default to `false` after an upgrade. Turning the flag back off puts the
+plugin in setup mode again until it is re-accepted — a signed-in owner can
+finish the wizard from the panel without a setup code.
 
 When enabled, the first startup (and the first startup after a Minecraft
 version change) downloads the client jar from Mojang over HTTPS
@@ -82,11 +105,15 @@ partial `.jar.tmp-*` file or just restart and retry.
 
 | Key | Default | Notes |
 | --- | --- | --- |
-| `enabled` | `true` | Fetch and cache player skins for heads and the 3D model. Skins are only looked up from Mojang on online-mode servers; offline-mode servers get generated placeholder heads/skins deterministically derived from the UUID. |
+| `enabled` | `true` | Fetch and cache player skins for heads and the 3D model. With [SkinsRestorer](#skinsrestorer) installed the skin players actually wear on the server wins; otherwise Mojang profiles are used on online-mode servers, and offline-mode servers get generated placeholder heads/skins deterministically derived from the UUID. |
 | `cache-hours` | `24` | How long a cached skin is reused before it's refreshed. Minimum 1. |
+| `history.enabled` | `true` | Record skin changes over time and show them as a timeline on the profile. |
+| `history.retention-days` | `90` | Delete skin history older than this at startup. `0` keeps everything. Clamped to 0–3650. |
 
-Fetches are locked to `https://*.minecraft.net`, capped at 512 KB, validated
-as 64×N skin images, and failures back off for 5 minutes per player.
+Mojang fetches are locked to `https://*.minecraft.net`, capped at 512 KB,
+validated as 64×N skin images, and failures back off for 5 minutes per
+player. SkinsRestorer-sourced URLs come from the admin-installed plugin (not
+player-controllable profile data) and keep the same size and PNG validation.
 
 ## `playtime-checkpoint-seconds`
 
@@ -196,3 +223,51 @@ coreprotect:
 The Logs endpoints also enforce the `playermanager.logs.view` and
 `playermanager.logs.sensitive` permissions independently of this list — the UI
 and the config only relax the *sensitive* gate, never the base one.
+
+## `economy`
+
+Optional [Vault](https://www.spigotmc.org/resources/vault.34315/) integration
+— balance display and give/take buttons on player profiles. Requires Vault
+**plus** an economy provider (EssentialsX, CMI, …); Vault alone registers no
+economy service.
+
+| Key | Default | Notes |
+| --- | --- | --- |
+| `economy.enabled` | `auto` | `auto` / `true` / `false` — same meaning as the other integration toggles. |
+| `economy.max-amount` | `1000000000` | Hard cap per panel transaction. |
+
+Vault has no set-balance operation, so the panel offers **give and take**
+only. Every successful transaction is audit-logged with both balances;
+failed/invalid attempts are not. Balances work for offline players through
+the provider (EssentialsX supports this); a provider that rejects one surfaces
+a clear error instead of queueing. Permissions: `playermanager.economy.view`
+and `playermanager.actions.economy`.
+
+## `luckperms`
+
+Optional [LuckPerms](https://modrinth.com/plugin/luckperms) integration — a
+read-only **Ranks & groups** card on player profiles (primary group flagged,
+inherited groups included). Nothing here ever changes permissions.
+
+| Key | Default | Notes |
+| --- | --- | --- |
+| `luckperms.enabled` | `auto` | `auto` / `true` / `false`. |
+
+Permission: `playermanager.luckperms.view`.
+
+## `skinsrestorer`
+
+Optional [SkinsRestorer](https://modrinth.com/plugin/skinsrestorer)
+integration — heads and the 3D model render the skin players **actually wear
+on the server**, which is what you want on offline-mode servers (AuthMe &
+friends) where Mojang profiles may not match what players see.
+
+| Key | Default | Notes |
+| --- | --- | --- |
+| `skinsrestorer.enabled` | `auto` | `auto` / `true` / `false`. |
+
+The integration is resolved reflectively (the published SkinsRestorer API jar
+targets a newer Java than this plugin compiles against), so any API mismatch
+degrades silently to Mojang profiles — it can never crash the panel. Skin
+history (`skins.history.*`) records the source (`skinsrestorer` / `mojang`)
+with every entry.

@@ -158,3 +158,47 @@ jobs:
           JAR="build/libs/PlayerManager-Free-${VERSION}.jar"
           if [ ! -f "$JAR" ]; then echo "::error::Jar not found: $JAR"; exit 1; fi
           gh release upload "$TAG" "$JAR" --clobber
+
+      # Keep the Modrinth and Hangar project descriptions in sync with
+      # docs/CURSEFORGE.md (the single source of truth for publisher pages).
+      # Non-blocking on purpose: a description hiccup must never fail a
+      # release. CurseForge has no project-description API — paste
+      # docs/CURSEFORGE.md into the project editor manually after releasing.
+      - name: Sync publisher descriptions
+        if: always()
+        env:
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          HANGAR_API_TOKEN: ${{ secrets.HANGAR_API_TOKEN }}
+        run: |
+          set -uo pipefail
+          BODY="$(cat docs/CURSEFORGE.md)"
+          META="$(jq -nc --arg body "$BODY" '{body: $body}')"
+          if [ -n "${MODRINTH_TOKEN:-}" ]; then
+            CODE=$(curl -sS -o /tmp/modrinth-sync.json -w '%{http_code}' -X PATCH \
+              "https://api.modrinth.com/v2/project/playermanager-free" \
+              -H "Authorization: $MODRINTH_TOKEN" \
+              -H "Content-Type: application/json" \
+              -H "User-Agent: PlayerManager-Free-CI/1.0" \
+              -d "$META" || echo 000)
+            if [ "$CODE" -ge 200 ] && [ "$CODE" -lt 300 ]; then
+              echo "Modrinth description synced (HTTP $CODE)."
+            else
+              echo "::warning::Modrinth description sync rejected (HTTP $CODE): $(cat /tmp/modrinth-sync.json 2>/dev/null)"
+            fi
+          else
+            echo "::warning::MODRINTH_TOKEN not set; skipping Modrinth description sync."
+          fi
+          if [ -n "${HANGAR_API_TOKEN:-}" ]; then
+            CODE=$(curl -sS -o /tmp/hangar-sync.json -w '%{http_code}' -X PUT \
+              "https://hangar.papermc.io/api/v1/project/aloramiaa/PlayerManager-Free" \
+              -H "Hangar-API-Token: $HANGAR_API_TOKEN" \
+              -H "Content-Type: application/json" \
+              -d "$META" || echo 000)
+            if [ "$CODE" -ge 200 ] && [ "$CODE" -lt 300 ]; then
+              echo "Hangar description synced (HTTP $CODE)."
+            else
+              echo "::warning::Hangar description sync rejected (HTTP $CODE) — update it on hangar.papermc.io manually. Response: $(cat /tmp/hangar-sync.json 2>/dev/null)"
+            fi
+          else
+            echo "::warning::HANGAR_API_TOKEN not set; skipping Hangar description sync."
+          fi

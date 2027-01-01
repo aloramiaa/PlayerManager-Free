@@ -37,7 +37,7 @@ Public. Current session state:
 ```json
 {
   "setupRequired": false,
-  "version": "2.0.0",
+  "version": "2.2.0",
   "authenticated": true,
   "account": {
     "id": 1,
@@ -48,19 +48,33 @@ Public. Current session state:
     "lastLoginAt": 1798472429000
   },
   "csrfToken": "…",
-  "consoleEnabled": true
+  "consoleEnabled": true,
+  "wizard": {
+    "needed": false,
+    "eulaAccepted": true,
+    "unlocked": false,
+    "ownerExists": true,
+    "assets": { "phase": "done", "done": true, "error": null,
+                "downloadedBytes": null, "totalBytes": null, "extractedIcons": 1234 }
+  }
 }
 ```
 
 `consoleEnabled` appears only for authenticated sessions. When not
 authenticated, `account` and `csrfToken` are `null` and a stale cookie is
-cleared.
+cleared. The `wizard` block drives the first-run UI: `needed: true` means
+setup is incomplete and only the wizard/sign-in/settings endpoints answer
+(`409 setup_required` elsewhere).
 
 ### `POST /api/setup` 🔓 (first run only)
 
 `{ "code": "XXXXX-XXXXX", "username": "...", "password": "...", "confirmPassword": "..." }`
-— creates the owner account with the one-time console code. `409` once setup
-is complete. Returns the session body and sets the cookie. Rate limited.
+— creates the owner account with the one-time console code (or with a valid
+wizard setup-session cookie — the wizard unlocks with the code first, so the
+final step needs no code re-entry). Requires the Minecraft EULA to be
+accepted first (`409 eula_required` otherwise). `409` once setup is complete.
+Returns the session body and sets the cookie. Rate limited. Creating the
+owner finishes the deferred startup — no restart needed.
 
 ### `POST /api/login` 🔓
 
@@ -386,6 +400,80 @@ route below responds `200` with `available: false` (the panel hides the tab).
   `text/csv` with `Content-Disposition: attachment`.
 - Errors: `400 unknown_log_type` on an unknown `type`, `403 permission_denied`
   without `playermanager.logs.view` (or for sensitive types without sensitive access).
+
+## Integrations, economy & settings (v2.2)
+
+Optional integrations answer `available: false` with a `reason` when their
+host plugin is missing — never an error. The panel hides the related cards.
+
+### Economy (Vault)
+
+- `GET /api/players/{uuid}/economy` 🔒 · `…economy.view` —
+  `{ available, balance, currency, backend }` or `{ available: false, reason }`.
+  Works for offline players through the provider.
+- `POST /api/players/{uuid}/actions/economy` 🔒 · `…actions.economy` —
+  `{ "op": "give" | "take", "amount": n }`. Vault has no set-balance
+  operation, so `set` is rejected. Validated (positive, finite, ≤
+  `economy.max-amount`; take capped at the current balance), executed
+  immediately, and audit-logged as `action.economy.give` / `.take` with
+  before/after balances. Returns `{ op, amount, balance, currency }`.
+  Provider rejections surface as `409 economy_error`; integration off as
+  `409 economy_unavailable`.
+
+### LuckPerms
+
+- `GET /api/players/{uuid}/luckperms` 🔒 · `…luckperms.view` —
+  `{ available, backend, known, primary, groups: [{ name, primary }] }`
+  (explicit plus inherited groups, primary first). Read-only, always.
+
+### Skin history
+
+- `GET /api/players/{uuid}/skin-history` 🔒 · `…moderation.view` —
+  `{ enabled, entries: [{ id, model, source, firstSeenAt, lastSeenAt, current }] }`,
+  newest first. `source` is `skinsrestorer` or `mojang`.
+
+### Integrations status
+
+- `GET /api/integrations` 🔒 (any authenticated session) —
+  `{ integrations: [{ id, name, feature, available, version?, reason? }] }`
+  for CoreProtect, Vault, LuckPerms and SkinsRestorer. Rendered on the
+  Security page.
+
+### Settings (owner-only)
+
+- `GET /api/settings` 🔒 owner — `{ groups: [{ id, label, subtitle?, items:
+  [{ key, label, help, type, value, choices?, min?, max? }] }], eulaUrl }`.
+  Types: `bool`, `choice`, `number`, `text`, `bind`, `list`, `eula`.
+- `PUT /api/settings` 🔒 owner + CSRF — `{ "values": { key: value, … },
+  "acceptEula": bool }`. Every value is validated before anything is
+  written; writes go to `config.yml` in place (comments preserved) and apply
+  on restart. Enabling `assets.accept-download` requires `acceptEula: true`
+  and is audit-logged as `security.eula_accept`. Audited as
+  `settings.update` with before/after values.
+- `GET /api/settings/about` 🔒 owner — plugin + server info (versions, Java,
+  online mode, links).
+- `GET /api/settings/changelog` 🔒 owner — `{ text }` (bundled changelog).
+- `GET /api/settings/plugin-logs` 🔒 owner — `{ entries: [{ timeMillis,
+  level, message }] }`, the in-memory tail of the plugin's own log output.
+
+### First-run wizard
+
+Setup-code-gated; only answers while setup is incomplete (`409 not_in_setup`
+afterwards). Mutations need the `pm_setup` cookie plus its `X-CSRF-Token`.
+
+- `POST /api/wizard/unlock` 🔓 — `{ "code": "XXXXX-XXXXX" }`; a signed-in
+  owner session unlocks without a code (the EULA-re-acceptance case). Rate
+  limited per IP. Returns `{ ok, csrfToken, state }` and sets `pm_setup`.
+- `GET /api/wizard/state` — `{ …state, csrfToken? }`.
+- `POST /api/wizard/eula` + CSRF — `{ "accepted": true }`; writes
+  `assets.accept-download: true` to `config.yml`, audited. `false` or a
+  missing flag is rejected.
+- `POST /api/wizard/assets` + CSRF — starts the client-jar download / icon
+  extraction (idempotent; retries after failure). Requires EULA acceptance.
+- `GET /api/wizard/assets/status` —
+  `{ phase: idle|downloading|extracting|done|failed, downloadedBytes,
+  totalBytes, extractedIcons, error, done }` — poll for the wizard's live
+  progress bar.
 
 ## Examples
 

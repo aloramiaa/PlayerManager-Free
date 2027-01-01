@@ -3,13 +3,26 @@
 A walk through every screen, what it does, and the details worth noticing.
 Screenshots are from a live test server.
 
+## First-run wizard
+
+![Wizard](../assets/screenshots/wizard-eula.png)
+
+A fresh install meets a guided wizard instead of a wall of config: enter the
+one-time code printed in the console (the unlock screen —
+`assets/screenshots/wizard-unlock.png`), accept the Minecraft EULA, watch the
+client jar download and the item icons extract with **live progress**,
+optionally tune settings, and create the owner account. The plugin finishes
+starting on the spot — no restart, no hand-edited files. Until setup
+completes, the rest of the API stays closed (`409 setup_required`), so a
+half-configured panel can't leak or misbehave.
+
 ## Shell
 
 ![Shell](../assets/screenshots/overview.png)
 
 The sidebar groups navigation into **Panel** (Overview, Players),
-**Moderation** (Moderation, Reports), **Operations** (Stats, Live) and **Team**
-(Staff, plus **Security** for the owner). The topbar carries the breadcrumb,
+**Moderation** (Moderation, Reports), **Operations** (Stats, Live, Logs) and
+**Team** (Staff, plus **Security** and **Settings** for the owner). The topbar carries the breadcrumb,
 a live server chip (TPS + online count, colored by TPS health), the SSE
 connection state and the panel version. Press **Ctrl/Cmd+K** anywhere for the
 command palette — jump to any page or search players by name.
@@ -50,6 +63,12 @@ every snapshot taken for this player, one click to restore (see
 [Player actions](PLAYER-ACTIONS.md#restoring-a-backup)). Offline profiles show
 a **Snapshot** badge on cached data and a queued actions block with cancel
 buttons.
+
+Since v2.2 the profile also carries integration cards, each shown only when
+its hook is live: **Economy** (balance with give/take, quick-amount chips and
+a confirmation preview — audited), **Ranks & groups** (LuckPerms groups,
+primary flagged, read-only) and **Skin history** (the timeline of skins this
+player has worn, with the source — server or Mojang — for each).
 
 ## Inventory editor
 
@@ -149,5 +168,21 @@ Below them sits **API Tokens**: create scoped bearer tokens for scripts
 
 Owner-only. Every live panel session with its IP, last-seen time and expiry —
 your own marked "This session" — and a revoke button for the rest. Below, the
-tail of failed sign-in attempts. Also useful after a shared-password
-situation: revoke everything that is not you.
+tail of failed sign-in attempts, and since v2.2 an **Integrations** card:
+every optional hook (CoreProtect, Vault, LuckPerms, SkinsRestorer) with its
+version and an "active"/"inactive" pill — with the plain reason when something
+is missing, so "where is my economy card?" is a glance, not a debugging
+session. Also useful after a shared-password situation: revoke everything that
+is not you.
+
+## Settings
+
+![Settings](../assets/screenshots/settings.png)
+
+Owner-only, since v2.2. The whole plugin configuration in one place: grouped
+rows for Panel & web, Plugin integrations, Skins & icons, Features & alerts,
+Data & limits and CoreProtect logs. Values are validated before anything is
+written, saved back to `config.yml` in place (comments preserved) and applied
+on restart. Below the editor: **About** (versions, server info), the
+**changelog**, and a live tail of the plugin's own log output. A fresh install
+meets a subset of this during the first-run wizard.

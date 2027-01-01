@@ -8,13 +8,20 @@ PlayerManager-Free serves a complete web panel straight from the plugin: no exte
 
 - **Dashboard** — server status, TPS, uptime, online players and server details at a glance
 - **Moderation** — warnings, kicks, bans with reasons, escalation and staff notes
-- **Inventory editor** — view and edit player inventories safely through the API
-- **Statistics** — per-player stats, playtime and activity analysis
+- **Inventory editor** — view and edit player inventories safely, with enchantments, trims, shulker previews and a 3D skin model
+- **Statistics** — per-player stats, playtime and activity analysis, leaderboards
+- **Economy (optional)** — with Vault + an economy provider: balance cards and audited give/take buttons with caps and confirmation previews
+- **Ranks & groups (optional)** — LuckPerms groups on every profile, read-only
+- **Real skins (optional)** — SkinsRestorer: heads and the 3D model show the skin players actually wear, plus a skin-change history timeline
+- **Player Logs (optional)** — CoreProtect integration: blocks, containers, items, commands, chat and sessions, searchable and exportable
 - **Staff accounts & roles** — owner/admin/moderator hierarchy with granular permissions
 - **Live chat & console** — read and send chat, run console commands, all from the browser
 - **Reports** — player reports with evidence, triage and action tracking
-- **Backups** — automatic snapshots before destructive operations
+- **Settings page** — every config option editable from the panel, validated and comment-preserving, plus About, changelog and plugin logs
+- **First-run wizard** — guided setup: EULA acceptance, icon download with live progress, settings and owner account — no restart, no hand-edited files
+- **Backups** — automatic snapshots before destructive operations, one-click restore
 - **Discord alerts** — get staff actions and reports pushed to your Discord
+- **Self-update** — verified downloads checked against your server version
 - **No telemetry** — nothing leaves your server
 
 ## 🧩 Compatibility
@@ -29,11 +36,11 @@ PlayerManager-Free serves a complete web panel straight from the plugin: no exte
 ## 🚀 Quick start
 
 1. Drop the jar into `plugins/` and start your Paper server.
-2. The first start writes `config.yml` and **disables the plugin until you accept the Minecraft EULA** — set `assets.accept-download: true` (the console prints the exact block to add).
-3. Restart. On first gated start the plugin downloads the official Mojang client jar (~40 MB) in the background to extract item icons, like BlueMap does — nothing Mojang-related is bundled, shipped or redistributed.
-4. Open the URL the console prints, enter the one-time setup code, and create your owner account.
+2. The first start writes `config.yml`, prints the panel URL and a one-time setup code, and enters **first-run setup mode** (restricted panel — wizard, sign-in and settings only).
+3. Open the panel, enter the code, and follow the **first-run wizard**: accept the Minecraft EULA, watch the official Mojang client jar (~40 MB) download and the item icons extract with live progress (like BlueMap — nothing Mojang-related is bundled, shipped or redistributed), optionally tune settings, and create your owner account. The plugin finishes starting on the spot — **no restart needed**.
+4. You're in. Offline servers can pre-place `assets/clients/client-<version>.jar`; the wizard detects it and skips the download.
 
-> ⚠️ **EULA gate**: without `assets.accept-download: true` the plugin will not enable — no panel, no commands, no services. If accepting the Minecraft EULA is not acceptable for your server, do not install this plugin.
+> ⚠️ **EULA gate**: item icons require accepting the [Minecraft EULA](https://aka.ms/MinecraftEULA) — through the wizard or `assets.accept-download: true` in `config.yml`. Until then the plugin stays in restricted setup mode. If accepting the EULA is not acceptable for your server, do not install this plugin.
 
 ## 📸 Preview
 

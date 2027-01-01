@@ -71,8 +71,17 @@ audit, punishments, notes, IPs), `.kick`, `.warn`, `.mute`, `.ban`, `.ipban`,
 **Staff & live** — `playermanager.staff.manage` (accounts + roles),
 `playermanager.console` (console sender, when `console.enabled` is true)
 
+**Economy & integrations** — `playermanager.economy.view` (balance card on
+profiles, Vault), `playermanager.actions.economy` (give/take money — audited
+with both balances), `playermanager.luckperms.view` (groups card on profiles)
+
 **Players** — `playermanager.report` (the in-game `/report` command; ops have
 it by default)
+
+A tiered setup works out of the box: give a Moderator role
+`playermanager.economy.view` and it can read balances but not move money —
+only accounts with `playermanager.actions.economy` can give or take. The
+Settings page is owner-only by design and does not appear in role pickers.
 
 Matching is exact — `playermanager.moderation.view` does not imply
 `.kick`. The only wildcard is the owner's `*`.

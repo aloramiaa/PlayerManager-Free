@@ -106,6 +106,25 @@ partially.
 
 Both are audited, backed up, and queueable for offline players.
 
+## Economy (Vault)
+
+Since v2.2 there is one more player action family, and it works differently:
+with [Vault](https://www.spigotmc.org/resources/vault.34315/) and an economy
+provider installed, profiles gain an **Economy** card — balance, quick-amount
+chips, and give/take with a confirmation preview showing the exact resulting
+balance.
+
+- Permissions: `playermanager.economy.view` (read the balance) and
+  `playermanager.actions.economy` (give/take) — a view-only moderator can
+  watch balances without being able to move money.
+- Vault has no set-balance operation, so the panel offers **give and take**
+  only; `take` is capped at the current balance and every transaction is
+  capped by `economy.max-amount`.
+- Transactions run immediately (online or offline — the provider handles
+  offline balances) and are audit-logged as `action.economy.give` /
+  `action.economy.take` with both balances. There is no backup snapshot:
+  money movement is the primitive itself.
+
 ## Auditing
 
 Every action writes an `action.<name>` audit entry (e.g. `action.give`,

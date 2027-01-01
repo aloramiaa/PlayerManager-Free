@@ -25,11 +25,13 @@
 </p>
 
 ---
-> **⚠️ This plugin will not enable until you accept the [Minecraft EULA](https://aka.ms/MinecraftEULA).**
+> **⚠️ Item icons require accepting the [Minecraft EULA](https://aka.ms/MinecraftEULA).**
 > Since v1.3.1, item icons are extracted at runtime from the official Mojang client jar (like BlueMap) —
-> nothing Mojang-related is bundled, shipped or redistributed. You must set `assets.accept-download: true`
-> in `plugins/PlayerManager-Free/config.yml` (the console prints the exact block to add).
-> **No acceptance = no panel, no commands, no services — the plugin disables itself.**
+> nothing Mojang-related is bundled, shipped or redistributed. On a fresh install the panel's
+> **first-run wizard** walks you through accepting it — with the client-jar download and extraction
+> shown as live progress — before the rest of the plugin switches on. Prefer the file? Set
+> `assets.accept-download: true` in `plugins/PlayerManager-Free/config.yml` and restart.
+> **No acceptance = the plugin stays in restricted setup mode (wizard only) — by design.**
 > If accepting the EULA is not acceptable for your server, do not install this plugin.
 
 ## Why this exists
@@ -39,9 +41,9 @@ It never touches `.dat` files either. Every change goes through the Paper API on
 
 ## Quick start
 1. Grab the jar from the [latest release](https://github.com/aloramiaa/PlayerManager-Free/releases) (or [build it](docs/BUILDING.md)).
-2. Put it in `plugins/` and start Paper — anything from **1.20 up to 26.4.1** works with the same jar. Use **Java 17** for 1.20/1.20.4, **Java 21** for 1.20.6 and 1.21.x, **Java 25** for 26.x. The first start writes `config.yml` and disables the plugin until you accept the [Minecraft EULA](https://aka.ms/MinecraftEULA) by setting `assets.accept-download: true` (the console prints the exact block to add).
-3. Restart Paper. On first start with the gate open the plugin downloads the official client jar (~40 MB) from Mojang and extracts item icons in the background; offline servers can pre-place `assets/clients/client-<version>.jar`.
-4. Open the URL the console prints, enter the one-time setup code, pick your owner account.
+2. Put it in `plugins/` and start Paper — anything from **1.20 up to 26.4.1** works with the same jar. Use **Java 17** for 1.20/1.20.4, **Java 21** for 1.20.6 and 1.21.x, **Java 25** for 26.x. The first start writes `config.yml` and prints the panel URL plus a one-time setup code.
+3. Open the panel and enter the code — the **first-run wizard** takes over: accept the [Minecraft EULA](https://aka.ms/MinecraftEULA), watch the official client jar (~40 MB) download and the item icons extract with live progress, optionally tune settings, then create the owner account. The plugin finishes starting on the spot — no second restart.
+4. You're in. Offline servers can pre-place `assets/clients/client-<version>.jar` instead of downloading; the wizard detects it and skips the download.
 ```text
 [PlayerManager-Free]  Panel: http://localhost:8080
 [PlayerManager-Free]  First-run setup code: XXXXX-XXXXX
@@ -67,6 +69,11 @@ One universal jar, compiled against the Paper 1.20 API with Java 17 bytecode, cr
 - **Live chat & console** — chat streamed over SSE (persisted across restarts, **searchable**) plus a permission-gated console sender with a config kill switch.
 - **Reports** — players file `/report <player> <reason>` in-game; staff triage an inbox with one-click resolve. Optional Discord alerts for reports and bans.
 - **Logs (optional)** — drop in [CoreProtect](https://modrinth.com/plugin/coreprotect) and the panel gains a **Logs** tab: blocks broken with coordinates, containers, items, commands, chat, sessions — searchable, paged, exportable to CSV. Nothing is duplicated; it reads CoreProtect's database. See [Player Logs](docs/LOGS.md).
+- **Economy (optional)** — with [Vault](https://www.spigotmc.org/resources/vault.34315/) and an economy provider (EssentialsX, CMI, …), profiles gain a balance card with audited **give/take** buttons, quick-amount chips, a confirmation preview and a configurable per-transaction cap.
+- **Ranks & groups (optional)** — [LuckPerms](https://modrinth.com/plugin/luckperms) groups (primary flagged, inherited included) on every profile. Read-only, always.
+- **Real skins (optional)** — with [SkinsRestorer](https://modrinth.com/plugin/skinsrestorer), heads and the 3D model render the skin players *actually* wear on the server — the right answer on offline-mode servers. Plus a **skin history** timeline: every skin a player has worn, and since when.
+- **Settings page** — every config option editable from the panel (owner-only, validated before writing, comments preserved in `config.yml`), plus About, the changelog and a live tail of the plugin's own logs.
+- **Integrations status** — the Security page shows every optional hook (CoreProtect, Vault, LuckPerms, SkinsRestorer) at a glance, with versions and a plain reason when something is missing.
 - **Staff** — multiple panel logins with custom roles and granular permissions (grouped picker or advanced paste). The owner account is untouchable by staff management, by design.
 - **API tokens** — scoped bearer tokens for scripts and integrations; raw token shown once, revocable anytime, last-use tracked.
 - **Security page** — every live session at a glance (revoke the ones that aren't you) plus the failed sign-in tail. Owner-only.
@@ -83,12 +90,12 @@ A few screens:
 The [panel tour](docs/PANEL-TOUR.md) walks through every screen with what to notice.
 
 ## Under the hood
-One plugin, one SQLite database (WAL, versioned migrations, serialized writer), one JDK `HttpServer` off the main thread (virtual threads on Java 21+, daemon threads on Java 17), and a plain-ES-module frontend packaged inside the jar — no build step, no CDN, no Node. The same universal jar runs on every Paper from 1.20 to 26.4.1: it is compiled against the Paper 1.20 API with Java 17 bytecode, and every version-specific API difference (potion metadata, the max-health attribute, registry constants, profile bans, virtual threads, legacy vs. modern icon model layouts) lives behind a small compat layer that is exercised by a built-in self-test on a real server for each supported version before a release ships. Main-thread dispatch with hard 10-second timeouts so a stuck request never wedges the server. The Inter font and the 3D viewer (skinview3d/Three.js, MIT) are bundled; Minecraft item icons are not — the plugin extracts them at runtime from the official client jar for your server version after an explicit EULA gate, with no Mojang textures shipped in the repository or jar.
+One plugin, one SQLite database (WAL, versioned migrations, serialized writer), one JDK `HttpServer` off the main thread (virtual threads on Java 21+, daemon threads on Java 17), and a plain-ES-module frontend packaged inside the jar — no build step, no CDN, no Node. The same universal jar runs on every Paper from 1.20 to 26.4.1: it is compiled against the Paper 1.20 API with Java 17 bytecode, and every version-specific API difference (potion metadata, the max-health attribute, registry constants, profile bans, virtual threads, legacy vs. modern icon model layouts) lives behind a small compat layer that is exercised by a built-in self-test on a real server for each supported version before a release ships. Main-thread dispatch with hard 10-second timeouts so a stuck request never wedges the server. The Inter font and the 3D viewer (skinview3d/Three.js, MIT) are bundled; Minecraft item icons are not — the plugin extracts them at runtime from the official client jar for your server version after explicit EULA acceptance (the first-run wizard, or `assets.accept-download`), with no Mojang textures shipped in the repository or jar. Optional integrations (CoreProtect, Vault, LuckPerms, SkinsRestorer) are compile-only hooks that degrade to "unavailable" — never a crash — when the host plugin is missing.
 The self-updater verifies every download *and* checks the release's embedded compatibility metadata against your running server version — an update that doesn't support your server is refused and the current jar stays.
 Details: [Building from source](docs/BUILDING.md) covers layout, tests and the local test server.
 
 ## Security, in one breath
-One-time setup code; PBKDF2 (600k iterations); hashed session tokens in `HttpOnly`/`SameSite=Strict` cookies; constant-time CSRF on every cookie-authenticated mutation; strict CSP and hardened response headers; rate-limited logins; per-endpoint server-side permissions (hiding a button is never the boundary); a protected owner account; scoped bearer tokens with last-use tracking; an owner-only security page to audit and revoke sessions; validated, bounded input everywhere; parameterized SQL; skin fetches locked to `*.minecraft.net`; icon downloads verified by size and SHA-1 with contained runtime paths. The full model and how to report vulnerabilities: [SECURITY.md](SECURITY.md).
+One-time setup code; PBKDF2 (600k iterations); hashed session tokens in `HttpOnly`/`SameSite=Strict` cookies; constant-time CSRF on every cookie-authenticated mutation; strict CSP and hardened response headers; rate-limited logins and wizard unlocks; per-endpoint server-side permissions (hiding a button is never the boundary); a protected owner account; scoped bearer tokens with last-use tracking; an owner-only security page to audit and revoke sessions; validated, bounded input everywhere; parameterized SQL; Mojang skin fetches locked to `*.minecraft.net` (SkinsRestorer-sourced textures come only from the admin-installed plugin and stay size/PNG-validated); icon downloads verified by size and SHA-1 with contained runtime paths; the first-run wizard is code-gated, rate-limited and closes the rest of the API until setup completes. The full model and how to report vulnerabilities: [SECURITY.md](SECURITY.md).
 
 ## Docs
 | | |
@@ -120,6 +127,7 @@ One-time setup code; PBKDF2 (600k iterations); hashed session tokens in `HttpOnl
 | `v1.2.1` | **Renderer polish** — HiDPI-sharp 3D model, soft ground shadow, offscreen render pausing |
 | `v1.3.0` | **Control & insight** — backup restore from the profile, scoped API tokens, owner security page (sessions + failed sign-ins), live activity feed, 30-day playtime chart, quick-fill reason chips, audit CSV/JSON export, chat history search, command palette, grouped permission picker, PWA install |
 | `v1.3.1` | **Runtime icons & EULA gate** — all Mojang texture assets removed from repo/jar; item icons extracted at runtime from the official client jar (verified download, atomic publish, offline jar escape hatch); hard `assets.accept-download` gate disables the plugin and web panel until accepted; server-driven item catalog (`GET /api/items`), pixelated 16×16 icons with placeholder fallback |
+| `v2.2.0` | **Integrations & first-run wizard** — Vault economy (balance card + audited give/take with caps and preview), LuckPerms groups card, SkinsRestorer real-skin rendering + skin history timeline, enable/disable toggles for every integration, Integrations status card; interactive settings editor (every config key, comment-preserving writes) with About, changelog and plugin-log tail; the hard EULA block is replaced by a code-gated, rate-limited first-run wizard (EULA → live asset download → settings → owner) that hot-completes without a restart |
 | `v2.1.1` | **Pipeline repair & bind validation** — jar slimmed 13.9 → 6.5 MiB (SQLite natives trimmed to the supported platforms; build-time `verifyJarSize` guard), CurseForge upload metadata fixed with visible rejection reasons, the built jar is now attached to every GitHub release, `workflow_dispatch` re-publish for existing tags; `web.bind` rejects `address:port` at startup with a fixable error |
 | `v2.1.0` | **Player Logs** — optional CoreProtect integration: Blocks/Containers/Items/Inventory/Commands/Chat/Sessions tab with coords, CSV export, permission-gated sensitive logs, profile deep-links |
 | `v2.0.0` | **Universal cross-version jar** — one jar for Paper 1.20 → 26.4.1 (legacy-API baseline, compat layer for potions/attributes/registries/profile bans/threads); legacy + modern item icon extraction with tint approximations and special-model handling; Bukkit-command registration (no Brigadier); Java 17 bytecode; `compatibility.yml` embedded and enforced by the updater (refuses releases that don't support your server); boot-tested with the built-in self-test on every supported version |

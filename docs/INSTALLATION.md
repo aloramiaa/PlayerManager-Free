@@ -35,16 +35,22 @@ can provide the client jar yourself. See [Item icons and the EULA](#item-icons-a
    or [build it yourself](BUILDING.md).
 2. Copy it into your server's `plugins/` folder.
 3. Start (or restart) Paper once. It writes `plugins/PlayerManager-Free/config.yml`
-   and, because `assets.accept-download` defaults to `false`, disables itself
-   with console guidance. Edit `config.yml` and accept the
-   [Minecraft EULA](https://aka.ms/MinecraftEULA):
+   and enters **first-run setup mode**: the console prints the panel URL and a
+   one-time setup code. The panel is reachable, but player tracking, commands
+   and jobs stay closed until setup completes.
+4. Open the panel URL, enter the setup code, and follow the **first-run wizard**:
+   1. Accept the [Minecraft EULA](https://aka.ms/MinecraftEULA) (required for
+      the icon download; your acceptance is audit-logged).
+   2. Download the official client jar (~40 MB) with **live progress** — if you
+      pre-placed a client jar (see below) it is detected and the download is
+      skipped.
+   3. Optionally tune panel settings (everything is editable later from the
+      panel's Settings page too).
+   4. Create the owner account (3–32 character username, 10+ character password).
 
-   ```yaml
-   assets:
-     accept-download: true
-   ```
-
-4. Start Paper again. The console prints the banner:
+   The plugin finishes starting on the spot — **no second restart needed**.
+5. You land on the dashboard. Once setup is complete the console prints the
+   full banner:
 
    ```text
     ___ _                   __  __
@@ -53,17 +59,14 @@ can provide the client jar yourself. See [Item icons and the EULA](#item-icons-a
    |_| |_\__,_|\_, \___|_| |_|  |_\__,_|_||_\__,_\__, \___|_|
                |__/                              |___/
 
-     PlayerManager-Free  v2.0.0  ·  by aloramia  ·  Paper 26.3
+     PlayerManager-Free  v2.2.0  ·  by aloramia  ·  Paper 26.3
      Panel:  http://localhost:8080
-     Setup code:  XXXXX-XXXXX
    ```
 
-5. Open the panel URL, enter the setup code, and choose your owner username
-   and password (3–32 characters for the username, 10+ for the password).
-
-The first startup downloads and extracts the icons in the background; the
-web panel is available immediately and missing icons show a placeholder
-sprite until extraction finishes.
+Prefer editing a file instead of the wizard? Set `assets.accept-download:
+true` in `config.yml` and restart — the wizard is a convenience, not the only
+path. Icons extract in the background either way; missing icons show a
+placeholder sprite until extraction finishes.
 
 ## Item icons and the EULA
 
@@ -71,12 +74,17 @@ PlayerManager-Free does not redistribute Minecraft textures. Like BlueMap,
 it extracts flat item icons at runtime from the official Minecraft client
 jar matching your server version:
 
-- `assets.accept-download` is a **hard gate**. If it is `false` (the default,
-  including configs upgraded from v1.3.0 or earlier that lack the section),
-  the plugin does not enable, the web server does not start, and no commands,
-  listeners, updaters or jobs run. The console explains exactly what to add.
-- Setting it to `true` confirms you accept the
-  [Minecraft EULA](https://aka.ms/MinecraftEULA).
+- `assets.accept-download` is the **EULA gate**. While it is `false` (the
+  default, including configs upgraded from v1.3.0 or earlier that lack the
+  section) the plugin runs in **first-run setup mode**: the web panel starts
+  but restricted — only the wizard, sign-in and settings endpoints answer —
+  and no player tracking, commands, listeners or jobs run. The console prints
+  exactly what to do.
+- Accepting the EULA in the wizard (or setting the flag to `true`) confirms
+  you accept the [Minecraft EULA](https://aka.ms/MinecraftEULA). Wizard
+  acceptance is audit-logged; turning the flag back off puts the plugin in
+  setup mode again until it is re-accepted (the owner can sign in to the
+  panel and finish the wizard without a setup code).
 - The client jar is downloaded from Mojang over HTTPS, checked against the
   manifest's size and SHA-1, cached at
   `plugins/PlayerManager-Free/assets/clients/client-<version>.jar`, and
