@@ -70,6 +70,12 @@ a confirmation preview — audited), **Ranks & groups** (LuckPerms groups,
 primary flagged, read-only) and **Skin history** (the timeline of skins this
 player has worn, with the source — server or Mojang — for each).
 
+Since v2.3 there is also an **Equipment** card: helmet, chestplate, leggings,
+boots, main hand and off hand with real item icons, names and durability
+bars — live for online players, last snapshot for offline ones. The 3D model
+wears the same equipment: armor shells per material, the real held-item icon
+in hand, and animated elytra wings.
+
 ## Inventory editor
 
 ![Inventory](../assets/screenshots/inventory.png)

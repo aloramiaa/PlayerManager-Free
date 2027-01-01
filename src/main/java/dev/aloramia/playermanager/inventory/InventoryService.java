@@ -97,6 +97,52 @@ public final class InventoryService {
         return mainThread;
     }
 
+    /**
+     * Equipment summary for the profile's Equipment card and the 3D model:
+     * the four armor pieces, the main hand and the off hand. Online players
+     * are read live; offline players fall back to their latest snapshot —
+     * including the held slot it captured, so the main hand stays accurate
+     * after the player leaves. Pending offline edits are overlaid, same as
+     * the inventory view.
+     */
+    public Map<String, Object> equipment(PlayerDirectory.PlayerSummary target) {
+        UUID uuid = UUID.fromString(target.uuid());
+        StoredSnapshot stored = target.online() ? null : snapshots.find(target.uuid()).orElse(null);
+        List<PendingActionService.PendingAction> queued = target.online()
+                ? List.of() : pending.listPending(target.uuid());
+        return callOnMainThread("read equipment", () -> {
+            Player player = target.online() ? Bukkit.getPlayer(uuid) : null;
+            boolean live = player != null && player.isOnline();
+            Map<String, Object> slots = new LinkedHashMap<>();
+            if (live) {
+                PlayerSlotStore store = new PlayerSlotStore(player);
+                slots.put("helmet", ItemCodec.describe(store.get(InventoryRules.TAB_ARMOR, 3)));
+                slots.put("chestplate", ItemCodec.describe(store.get(InventoryRules.TAB_ARMOR, 2)));
+                slots.put("leggings", ItemCodec.describe(store.get(InventoryRules.TAB_ARMOR, 1)));
+                slots.put("boots", ItemCodec.describe(store.get(InventoryRules.TAB_ARMOR, 0)));
+                slots.put("mainHand", ItemCodec.describe(player.getInventory().getItemInMainHand()));
+                slots.put("offHand", ItemCodec.describe(store.get(InventoryRules.TAB_OFFHAND, 0)));
+            } else {
+                ArraySlotStore store = stored != null ? ArraySlotStore.decode(stored.data()) : new ArraySlotStore();
+                applyPendingOverlay(store, queued);
+                slots.put("helmet", ItemCodec.describe(store.get(InventoryRules.TAB_ARMOR, 3)));
+                slots.put("chestplate", ItemCodec.describe(store.get(InventoryRules.TAB_ARMOR, 2)));
+                slots.put("leggings", ItemCodec.describe(store.get(InventoryRules.TAB_ARMOR, 1)));
+                slots.put("boots", ItemCodec.describe(store.get(InventoryRules.TAB_ARMOR, 0)));
+                int selected = store.selectedSlot();
+                slots.put("mainHand", selected >= 0
+                        ? ItemCodec.describe(store.get(InventoryRules.TAB_INVENTORY, selected)) : null);
+                slots.put("offHand", ItemCodec.describe(store.get(InventoryRules.TAB_OFFHAND, 0)));
+            }
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("online", live);
+            out.put("source", live ? "live" : stored != null ? "snapshot" : "empty");
+            out.put("capturedAt", live ? System.currentTimeMillis() : stored != null ? stored.capturedAt() : null);
+            out.put("slots", slots);
+            return out;
+        });
+    }
+
     public void capture(Player player) {
         if (player == null || !plugin.isEnabled()) {
             return;
@@ -113,6 +159,9 @@ public final class InventoryService {
             Map<String, Object> data = new LinkedHashMap<>();
             data.put("version", 1);
             data.put("inventory", encodePlayerContents(player));
+            // Which hotbar slot was held — lets offline equipment (and the 3D
+            // model's held item) stay accurate after the player leaves.
+            data.put("selectedSlot", player.getInventory().getHeldItemSlot());
             List<String> ender = new ArrayList<>(InventoryRules.ENDER_CHEST_SLOTS);
             for (int slot = 0; slot < InventoryRules.ENDER_CHEST_SLOTS; slot++) {
                 ender.add(ItemCodec.encode(player.getEnderChest().getItem(slot)));
@@ -314,11 +363,17 @@ public final class InventoryService {
 
     private static final class ArraySlotStore implements SlotStore {
         private final Map<String, ItemStack[]> tabs = new LinkedHashMap<>();
+        private int selectedSlot = -1;
 
         private ArraySlotStore() {
             for (String tab : InventoryRules.TABS) {
                 tabs.put(tab, new ItemStack[InventoryRules.slotCount(tab)]);
             }
+        }
+
+        /** The hotbar slot the player held when the snapshot was taken, or -1. */
+        int selectedSlot() {
+            return selectedSlot;
         }
 
         static ArraySlotStore decode(String json) {
@@ -351,6 +406,13 @@ public final class InventoryService {
                     if (stack != null) {
                         store.set(InventoryRules.TAB_ENDER_CHEST, index, stack);
                     }
+                }
+                // Snapshots captured before v2.3 have no selectedSlot; -1 means
+                // "unknown" and the main hand stays empty for those.
+                if (data.get("selectedSlot") instanceof Number number) {
+                    int selected = number.intValue();
+                    store.selectedSlot = selected >= 0 && selected < InventoryRules.INVENTORY_SLOTS
+                            ? selected : -1;
                 }
             } catch (RuntimeException ignored) {
                 // Treat a corrupt snapshot as an empty preview.

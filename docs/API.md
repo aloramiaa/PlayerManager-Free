@@ -158,6 +158,33 @@ first/last seen. Invalid UUIDs are `404`, never `500`.
 PNG head (8×8 face crop) and full skin for the 3D model — cached skins or
 deterministic placeholders. `Cache-Control` + ETag/`If-None-Match` supported.
 
+### `GET /api/players/{uuid}/equipment` 🔒 · `…inventory.view`
+
+What the player wears and holds (v2.3):
+
+```json
+{
+  "online": false,
+  "source": "snapshot",
+  "capturedAt": 1798472429000,
+  "slots": {
+    "helmet":     { "material": "minecraft:diamond_helmet", "label": "Diamond Helmet", "amount": 1, "icon": "minecraft__diamond_helmet.png", "damage": 0, "maxDamage": 364, "unbreakable": false },
+    "chestplate": null,
+    "leggings":   null,
+    "boots":      null,
+    "mainHand":   null,
+    "offHand":    null
+  }
+}
+```
+
+Online players are read live; offline players fall back to their latest
+snapshot — including the held hotbar slot captured since v2.3 (older
+snapshots report `mainHand: null` rather than guessing). Pending offline
+edits are overlaid, exactly like the inventory view. The 3D model renders
+this payload: armor shells per material, the real held-item icon in hand,
+and animated elytra wings when an elytra is equipped.
+
 ## Moderation
 
 | Method & path | Permission | Body | Success |

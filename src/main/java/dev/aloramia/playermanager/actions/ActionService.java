@@ -252,6 +252,12 @@ public final class ActionService {
         return inventory.view(requireTarget(rawTargetUuid));
     }
 
+    /** Equipment summary (armor, main hand, off hand) for the profile card and 3D model. */
+    public Map<String, Object> equipment(SessionContext actor, String rawTargetUuid) {
+        requirePermission(actor, Permissions.INVENTORY_VIEW);
+        return inventory.equipment(requireTarget(rawTargetUuid));
+    }
+
     public ActionOutcome setInventorySlot(SessionContext actor, String targetUuid, String tab, int slot,
                                           String material, Integer amount, Map<String, Integer> enchantments,
                                           String trimPattern, String trimMaterial) {

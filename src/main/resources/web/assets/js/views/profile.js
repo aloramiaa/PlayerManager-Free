@@ -163,6 +163,8 @@ function profileHtml(player, lastIp) {
 
     <div id="stats-slot"></div>
 
+    <div id="equipment-slot"></div>
+
     <div id="integration-slot"></div>
 
     <div id="player-actions-slot"></div>
@@ -319,6 +321,9 @@ export function mountProfile(root, ctx) {
   let luckpermsData = null;
   let luckpermsState = 'idle'; // idle | loading | ready | hidden | error
   let skinHistoryEntries = null;
+  const canEquipment = can(account, INVENTORY_PERMISSIONS.view);
+  let equipmentData = null;
+  let equipmentState = 'idle'; // idle | loading | ready | hidden | error
 
   root.innerHTML = `
     <div class="profile-topbar">
@@ -670,6 +675,111 @@ export function mountProfile(root, ctx) {
       </div>`).join('');
   };
 
+  // ---------------------------------------------------------------- equipment
+
+  const EQUIPMENT_SLOTS = [
+    ['helmet', 'Helmet'],
+    ['chestplate', 'Chestplate'],
+    ['leggings', 'Leggings'],
+    ['boots', 'Boots'],
+    ['mainHand', 'Main hand'],
+    ['offHand', 'Off hand'],
+  ];
+
+  const loadEquipment = async () => {
+    if (!canEquipment || !uuidValid) {
+      equipmentState = 'hidden';
+      return;
+    }
+    const refreshing = equipmentState === 'ready';
+    if (!refreshing) {
+      equipmentState = 'loading';
+      renderEquipment();
+    }
+    try {
+      const data = await api.equipment(uuid);
+      if (disposed) {
+        return;
+      }
+      equipmentData = data;
+      equipmentState = 'ready';
+    } catch (err) {
+      if (disposed) {
+        return;
+      }
+      if (!refreshing) {
+        equipmentState = err.status === 403 ? 'hidden' : 'error';
+      }
+    }
+    renderEquipment();
+  };
+
+  const durabilityBar = (item) => {
+    if (!item || !item.maxDamage || item.maxDamage <= 0 || item.unbreakable) {
+      return '';
+    }
+    const remaining = Math.max(0, item.maxDamage - (item.damage || 0));
+    const pct = Math.round((remaining / item.maxDamage) * 100);
+    const tone = pct > 50 ? 'good' : pct > 25 ? 'fair' : 'bad';
+    return `<span class="equipment-slot__durability equipment-slot__durability--${tone}"
+                 title="${remaining} / ${item.maxDamage} durability"><span style="width:${pct}%"></span></span>`;
+  };
+
+  const equipmentSlotHtml = (key, label) => {
+    const item = equipmentData?.slots?.[key];
+    if (!item) {
+      return `<div class="equipment-slot equipment-slot--empty" title="${escapeHtml(label)}: empty">
+        <span class="equipment-slot__icon equipment-slot__icon--empty" aria-hidden="true"></span>
+        <span class="equipment-slot__label">${escapeHtml(label)}</span>
+      </div>`;
+    }
+    const name = item.customName || item.name || item.label || item.material;
+    return `<div class="equipment-slot" title="${escapeHtml(name)}${item.amount > 1 ? ' ×' + item.amount : ''}">
+      <img class="equipment-slot__icon" src="/icons/${encodeURIComponent(item.icon || '')}" alt=""
+           width="32" height="32" loading="lazy">
+      ${item.amount > 1 ? `<span class="equipment-slot__count">×${item.amount}</span>` : ''}
+      ${durabilityBar(item)}
+      <span class="equipment-slot__label">${escapeHtml(label)}</span>
+      <span class="equipment-slot__name" title="${escapeHtml(name)}">${escapeHtml(name)}</span>
+    </div>`;
+  };
+
+  const renderEquipment = () => {
+    const slot = root.querySelector('#equipment-slot');
+    if (!slot) {
+      return;
+    }
+    if (!canEquipment || equipmentState === 'hidden' || equipmentState === 'idle') {
+      slot.innerHTML = '';
+      return;
+    }
+    if (equipmentState === 'loading') {
+      slot.innerHTML = `<div class="skeleton skeleton--line"></div>`;
+      return;
+    }
+    if (equipmentState === 'error') {
+      slot.innerHTML = `<p class="field-hint">Equipment could not be loaded right now.</p>`;
+      return;
+    }
+    const source = equipmentData.source === 'live'
+      ? 'Live from the server.'
+      : equipmentData.source === 'snapshot' && equipmentData.capturedAt
+        ? `Last snapshot ${relativeTime(equipmentData.capturedAt) || formatDateTime(equipmentData.capturedAt)}.`
+        : 'No snapshot yet — equipment appears after the player has joined once.';
+    slot.innerHTML = `
+      <section class="panel equipment-panel" aria-labelledby="equipment-heading">
+        <header class="panel__header">
+          <div>
+            <h2 class="panel__title" id="equipment-heading">Equipment</h2>
+            <p class="panel__subtitle">${escapeHtml(source)} Drives the 3D model's armor too.</p>
+          </div>
+        </header>
+        <div class="equipment-grid">
+          ${EQUIPMENT_SLOTS.map(([key, label]) => equipmentSlotHtml(key, label)).join('')}
+        </div>
+      </section>`;
+  };
+
   const openEconomyDialog = (op, rawAmount) => {
     if (!player) {
       return;
@@ -924,6 +1034,7 @@ export function mountProfile(root, ctx) {
       renderPlayerActions();
       renderModeration();
       renderBackups();
+      renderEquipment();
       renderIntegrations();
       renderSkinHistory();
     }
@@ -1005,6 +1116,7 @@ export function mountProfile(root, ctx) {
       loadEconomy();
       loadLuckPerms();
       loadSkinHistory();
+      loadEquipment();
     } catch (err) {
       if (request !== requestId || disposed) {
         return;

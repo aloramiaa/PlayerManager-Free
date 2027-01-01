@@ -470,6 +470,7 @@ export function createInventoryController(container, { account, onChanged }) {
   let disposed = false;
   let player = null;
   let context = null;
+  let equipmentContext = null;
   let loadedForUuid = '';
   let loading = false;
   let error = null;
@@ -1230,11 +1231,15 @@ export function createInventoryController(container, { account, onChanged }) {
       }
     }
     try {
-      const data = await api.inventory(player.uuid);
+      const [data, equipment] = await Promise.all([
+        api.inventory(player.uuid),
+        api.equipment(player.uuid).catch(() => null),
+      ]);
       if (disposed || sequence !== requestSeq) {
         return;
       }
       context = data;
+      equipmentContext = equipment;
       error = null;
       loading = false;
       updating = false;
@@ -1242,6 +1247,7 @@ export function createInventoryController(container, { account, onChanged }) {
         tab = 'inventory';
       }
       render();
+      model?.setEquipment(equipment);
     } catch (err) {
       if (disposed || sequence !== requestSeq) {
         return;
@@ -1269,7 +1275,9 @@ export function createInventoryController(container, { account, onChanged }) {
     if (loadedForUuid !== nextPlayer.uuid) {
       loadedForUuid = nextPlayer.uuid;
       context = null;
+      equipmentContext = null;
       modelKey = '';
+      model?.setEquipment(null);
       tab = 'inventory';
       render();
       refresh({ quiet: false });

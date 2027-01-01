@@ -34,6 +34,7 @@ public final class InventoryRoutes {
 
     public void register(Router router) {
         router.get("/api/players/{uuid}/inventory", true, this::inventory);
+        router.get("/api/players/{uuid}/equipment", true, this::equipment);
         router.put("/api/players/{uuid}/inventory/{tab}/{slot}", true, this::setSlot);
         router.delete("/api/players/{uuid}/inventory/{tab}/{slot}", true, this::clearSlot);
         router.post("/api/players/{uuid}/inventory/{tab}/clear", true, this::clearTab);
@@ -44,6 +45,10 @@ public final class InventoryRoutes {
 
     private Response inventory(RequestContext context) {
         return Response.json(200, actions.inventoryContext(context.requireSession(), context.pathParam("uuid")));
+    }
+
+    private Response equipment(RequestContext context) {
+        return Response.json(200, actions.equipment(context.requireSession(), context.pathParam("uuid")));
     }
 
     private Response setSlot(RequestContext context) {

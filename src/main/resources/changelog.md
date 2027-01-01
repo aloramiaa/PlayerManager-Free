@@ -1,5 +1,22 @@
 # Changelog
 
+## v2.3.0
+
+### Equipment sync & 3D equipment
+- New **Equipment card** on player profiles: helmet, chestplate, leggings,
+  boots, main hand and off hand — real item icons, names, stack counts and
+  durability bars. Live for online players, last snapshot for offline ones.
+- Inventory snapshots now capture the **held hotbar slot**, so the main hand
+  stays accurate after the player leaves (older snapshots simply show no main
+  hand rather than guessing).
+- The **3D model renders equipment**: stylized armor shells tinted per
+  material (leather/chainmail/iron/gold/diamond/netherite/turtle, plus
+  pumpkin helmets), the player's **actual held-item icon** in the hand as a
+  camera-facing slab, and skinview3d's built-in **animated elytra wings**
+  when an elytra is equipped. Original approximation colors — no Mojang
+  textures involved.
+- New endpoint: `GET /api/players/{uuid}/equipment`.
+
 ## v2.2.0
 
 ### First-run setup wizard

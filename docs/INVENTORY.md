@@ -55,9 +55,12 @@ audit pipeline as every other action.
   tab is `empty`.
 
 Snapshots are plain serialized `ItemStack`s in SQLite — corrupt or missing
-data degrades to an empty preview, never a crash. Icons are served from
-`/icons/*` out of the runtime assets directory (single-segment names only,
-404 when missing) with `image-rendering: pixelated` for crisp 16×16 art.
+data degrades to an empty preview, never a crash. Since v2.3 a snapshot also
+records the **held hotbar slot**, so the Equipment card and the 3D model can
+show the main hand after the player leaves (older snapshots simply show no
+main hand rather than guessing). Icons are served from `/icons/*` out of the
+runtime assets directory (single-segment names only, 404 when missing) with
+`image-rendering: pixelated` for crisp 16×16 art.
 
 ## 3D model
 
@@ -66,6 +69,15 @@ MIT): drag to rotate, idle rotation with pause/resume/reset, and slim/classic
 arm detection from the skin metadata. Offline players get the cached skin or
 a deterministic placeholder; the model URL is the same `/skin` endpoint the
 API exposes.
+
+Since v2.3 the model also renders **equipment** (from
+`GET /api/players/{uuid}/equipment`): stylized armor shells tinted per
+material with a procedural plate texture (helmet, chestplate with sleeves,
+leggings, boots — original approximation colors, no Mojang textures), the
+player's **real held-item icon** in the right hand as a camera-facing slab,
+and skinview3d's built-in **animated elytra wings** when an elytra is
+equipped. Armor colors: leather, chainmail, iron, gold, diamond, netherite,
+turtle, plus a pumpkin tint for carved-pumpkin helmets.
 
 ## Permissions
 

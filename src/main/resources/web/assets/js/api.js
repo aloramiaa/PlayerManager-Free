@@ -146,6 +146,7 @@ export const api = {
 
   playerActions: (uuid) => request(`/api/players/${encodeURIComponent(uuid)}/actions`),
   inventory: (uuid) => request(`/api/players/${encodeURIComponent(uuid)}/inventory`),
+  equipment: (uuid) => request(`/api/players/${encodeURIComponent(uuid)}/equipment`),
   inventorySetSlot: (uuid, tab, slot, body) => request(`/api/players/${encodeURIComponent(uuid)}/inventory/${encodeURIComponent(tab)}/${encodeURIComponent(slot)}`, { method: 'PUT', body }),
   inventoryClearSlot: (uuid, tab, slot) => request(`/api/players/${encodeURIComponent(uuid)}/inventory/${encodeURIComponent(tab)}/${encodeURIComponent(slot)}`, { method: 'DELETE' }),
   inventoryClearTab: (uuid, tab) => request(`/api/players/${encodeURIComponent(uuid)}/inventory/${encodeURIComponent(tab)}/clear`, { method: 'POST', body: {} }),
