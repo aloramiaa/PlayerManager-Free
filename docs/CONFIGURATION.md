@@ -39,7 +39,7 @@ backups:
 
 | Key | Default | Notes |
 | --- | --- | --- |
-| `bind` | `127.0.0.1` | Interface the panel listens on. Keep it loopback and use a [reverse proxy](INSTALLATION.md#remote-access-reverse-proxy--https) for remote access. `0.0.0.0` works if you know why you want it. |
+| `bind` | `127.0.0.1` | Interface the panel listens on — the address only, never `"address:port"`. Set the port in `port`. For IPv6 use a bare literal like `"::1"`. Keep it loopback and use a [reverse proxy](INSTALLATION.md#remote-access-reverse-proxy--https) for remote access. `0.0.0.0` works if you know why you want it, but the panel speaks plain HTTP. |
 | `port` | `8080` | TCP port. `0` picks a free port; the real URL is printed at startup. Must be 0–65535. |
 | `session-hours` | `12` | How long a panel login stays valid (minimum 1). Sessions are sliding: activity keeps them alive up to the limit. |
 | `secure-cookies` | `false` | Add `Secure` to the session cookie. Set `true` when the panel is served over HTTPS. |

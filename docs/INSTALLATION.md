@@ -193,6 +193,11 @@ designed for.
 
 ## Port problems
 
-If the console says the panel could not start, another service owns the port.
-Change `web.port` in `config.yml` and restart. Setting `web.port: 0` picks a
-random free port; the actual URL is printed in the console at startup.
+If the console says the panel could not start, either another service owns the
+port or `web.bind` could not be used. `web.bind` takes **only the address** —
+`bind: "203.0.113.10:8080"` will not work. Put the address in `web.bind`
+(`"127.0.0.1"`, `"0.0.0.0"`, a specific interface IP) and the port in `web.port`,
+then restart. Setting `web.port: 0` picks a random free port; the actual URL is
+printed in the console at startup. A `web.bind` value that cannot be parsed or
+resolved stops the plugin at startup with an `Invalid configuration` error that
+says exactly what is wrong.

@@ -4,6 +4,8 @@ import org.bukkit.configuration.file.FileConfiguration;
 
 import dev.aloramia.playermanager.compat.MathCompat;
 
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.time.Duration;
 
 public record PluginConfig(
@@ -32,11 +34,35 @@ public record PluginConfig(
         java.util.List<String> logsSensitiveRoles
 ) {
 
+    private static void validateBind(String bind) {
+        // Catch the common "address:port" mistake with a message that says how to fix it.
+        if (bind.startsWith("[")) {
+            throw new IllegalArgumentException("web.bind is \"" + bind + "\" — put only the address there"
+                    + " (for IPv6 use a bare literal like \"::1\"), never \"[address]:port\"."
+                    + " Set the port separately in web.port.");
+        }
+        int colon = bind.indexOf(':');
+        if (colon == bind.lastIndexOf(':') && colon >= 0) {
+            // Exactly one colon: only valid as "host:port", never as a bare address.
+            throw new IllegalArgumentException("web.bind is \"" + bind + "\" — put only the address there (\""
+                    + bind.substring(0, colon) + "\"), never \"address:port\". Set the port separately in web.port.");
+        }
+        try {
+            // Numeric IPs parse without DNS; hostnames are resolved here so a typo
+            // fails fast with a clear message instead of "Unresolved address" later.
+            InetAddress.getByName(bind);
+        } catch (UnknownHostException e) {
+            throw new IllegalArgumentException("web.bind address could not be resolved: \"" + bind + "\"."
+                    + " Use a numeric IP (e.g. \"127.0.0.1\", \"0.0.0.0\") or a resolvable hostname.");
+        }
+    }
+
     public static PluginConfig from(FileConfiguration config) {
         String bind = config.getString("web.bind", "127.0.0.1").trim();
         if (bind.isEmpty()) {
             bind = "127.0.0.1";
         }
+        validateBind(bind);
 
         int port = config.getInt("web.port", 8080);
         if (port < 0 || port > 65535) {

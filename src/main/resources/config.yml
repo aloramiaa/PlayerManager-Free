@@ -2,8 +2,9 @@
 # A player management panel for Paper servers, by aloramia.
 
 web:
-  # Address the panel listens on. Keep this on 127.0.0.1 and put a reverse
-  # proxy with HTTPS in front of it if you need remote access.
+  # Address the panel listens on — the address only, never "address:port".
+  # Set the port separately in the port option below. Keep this on 127.0.0.1
+  # and put a reverse proxy with HTTPS in front of it if you need remote access.
   bind: "127.0.0.1"
   port: 8080
 

@@ -73,7 +73,13 @@ public final class WebServer {
         if (server != null) {
             return;
         }
-        server = HttpServer.create(new InetSocketAddress(bindAddress, requestedPort), 0);
+        InetSocketAddress address = new InetSocketAddress(bindAddress, requestedPort);
+        if (address.isUnresolved()) {
+            throw new IOException("web.bind address could not be resolved: \"" + bindAddress + "\""
+                    + " (web.bind takes only the address, e.g. \"127.0.0.1\" or \"0.0.0.0\";"
+                    + " the port goes in web.port)");
+        }
+        server = HttpServer.create(address, 0);
         executor = ThreadCompat.newPerTaskExecutor("PlayerManager-Free-Web-");
         server.setExecutor(executor);
         server.createContext("/", this::handle);

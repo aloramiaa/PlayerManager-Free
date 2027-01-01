@@ -204,7 +204,7 @@ public final class PlayerManagerPlugin extends JavaPlugin {
             webServer.start();
         } catch (IOException e) {
             getLogger().severe("Could not start the web panel on " + pluginConfig.bindAddress() + ":" + pluginConfig.port()
-                    + " (" + e.getMessage() + "). Is another service using that port?");
+                    + " (" + e.getMessage() + "). Check that web.bind is a plain address and web.port is free.");
             liveEvents.close();
             database.close();
             webServer = null;
