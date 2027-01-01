@@ -35,11 +35,17 @@ public record PluginConfig(
         String economyMode,
         double economyMaxAmount,
         String luckpermsMode,
+        String skinsrestorerMode,
         boolean skinHistoryEnabled,
         int skinHistoryDays
 ) {
 
-    private static void validateBind(String bind) {
+    /**
+     * Validates a {@code web.bind} value: a bare address (never
+     * "address:port"), resolvable now or at least parseable. Shared by config
+     * loading and the panel settings editor so both reject the same mistakes.
+     */
+    public static void validateBind(String bind) {
         // Catch the common "address:port" mistake with a message that says how to fix it.
         if (bind.startsWith("[")) {
             throw new IllegalArgumentException("web.bind is \"" + bind + "\" — put only the address there"
@@ -125,6 +131,12 @@ public record PluginConfig(
             throw new IllegalArgumentException("luckperms.enabled must be one of auto, true, false");
         }
 
+        String skinsrestorerMode = config.getString("skinsrestorer.enabled", "auto")
+                .trim().toLowerCase(java.util.Locale.ROOT);
+        if (!skinsrestorerMode.equals("auto") && !skinsrestorerMode.equals("true") && !skinsrestorerMode.equals("false")) {
+            throw new IllegalArgumentException("skinsrestorer.enabled must be one of auto, true, false");
+        }
+
         boolean skinHistoryEnabled = config.getBoolean("skins.history.enabled", true);
         int skinHistoryDays = MathCompat.clamp(config.getInt("skins.history.retention-days", 90), 0, 3650);
 
@@ -155,6 +167,7 @@ public record PluginConfig(
                 economyMode,
                 economyMaxAmount,
                 luckpermsMode,
+                skinsrestorerMode,
                 skinHistoryEnabled,
                 skinHistoryDays
         );

@@ -33,6 +33,7 @@ import java.util.logging.Logger;
  */
 public final class SkinsRestorerHook {
 
+    private final dev.aloramia.playermanager.config.PluginConfig config;
     private final Logger logger;
 
     private Class<?> playerStorageInterface;
@@ -44,7 +45,8 @@ public final class SkinsRestorerHook {
     private boolean checked;
     private boolean present;
 
-    public SkinsRestorerHook(Logger logger) {
+    public SkinsRestorerHook(dev.aloramia.playermanager.config.PluginConfig config, Logger logger) {
+        this.config = config;
         this.logger = logger;
     }
 
@@ -54,11 +56,20 @@ public final class SkinsRestorerHook {
             return;
         }
         checked = true;
+        String mode = config.skinsrestorerMode();
+        if ("false".equals(mode)) {
+            logger.info("[PlayerManager-Free] SkinsRestorer integration disabled in config (skinsrestorer.enabled: false).");
+            return;
+        }
         try {
             Plugin plugin = Bukkit.getPluginManager().getPlugin("SkinsRestorer");
             if (plugin == null) {
                 unavailableReason = "SkinsRestorer is not installed.";
-                logger.info("[PlayerManager-Free] SkinsRestorer not installed; panel skins will come from Mojang profiles only.");
+                if ("true".equals(mode)) {
+                    logger.warning("[PlayerManager-Free] skinsrestorer.enabled is true but SkinsRestorer is not installed; panel skins will come from Mojang profiles only.");
+                } else {
+                    logger.info("[PlayerManager-Free] SkinsRestorer not installed; panel skins will come from Mojang profiles only.");
+                }
                 return;
             }
             if (plugin.getDescription() != null) {

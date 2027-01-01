@@ -3,6 +3,7 @@ package dev.aloramia.playermanager.web;
 import dev.aloramia.playermanager.auth.Account;
 import dev.aloramia.playermanager.auth.AuthService;
 import dev.aloramia.playermanager.auth.RateLimiter;
+import dev.aloramia.playermanager.setup.SetupSessionService;
 import dev.aloramia.playermanager.auth.SessionContext;
 import dev.aloramia.playermanager.auth.SetupService;
 import dev.aloramia.playermanager.config.PluginConfig;
@@ -42,13 +43,15 @@ public final class ApiRoutes {
     private final LiveEvents events;
     private final PluginConfig config;
     private final AuditService audit;
+    private final dev.aloramia.playermanager.setup.SetupCoordinator coordinator;
 
     private final RateLimiter loginIpLimiter = new RateLimiter(30, Duration.ofMinutes(5));
     private final RateLimiter loginAccountLimiter = new RateLimiter(6, Duration.ofMinutes(5));
     private final RateLimiter setupLimiter = new RateLimiter(10, Duration.ofMinutes(10));
 
     public ApiRoutes(AuthService authService, SetupService setupService, PlayerDirectory players, SkinService skins,
-                     ServerStatusService statusService, LiveEvents events, PluginConfig config, AuditService audit) {
+                     ServerStatusService statusService, LiveEvents events, PluginConfig config, AuditService audit,
+                     dev.aloramia.playermanager.setup.SetupCoordinator coordinator) {
         this.authService = authService;
         this.setupService = setupService;
         this.players = players;
@@ -57,6 +60,7 @@ public final class ApiRoutes {
         this.events = events;
         this.config = config;
         this.audit = audit;
+        this.coordinator = coordinator;
     }
 
     public void register(Router router) {
@@ -89,6 +93,12 @@ public final class ApiRoutes {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("setupRequired", setupService.needsSetup());
         body.put("version", statusService.status().pluginVersion());
+        // First-run wizard state (no secrets): drives the wizard vs. sign-in UI.
+        Map<String, Object> wizard = new LinkedHashMap<>(
+                coordinator.wizardState(coordinator.sessions()
+                        .isValid(Router.cookie(context.exchange(), SetupSessionService.COOKIE))));
+        wizard.put("ownerExists", !setupService.needsSetup());
+        body.put("wizard", wizard);
         if (resolved.isPresent()) {
             SessionContext session = resolved.get();
             body.put("authenticated", true);
@@ -117,8 +127,19 @@ public final class ApiRoutes {
         }
 
         SetupRequest request = context.json(SetupRequest.class);
-        if (request.code() == null || !setupService.verifyCode(request.code())) {
+        // The wizard unlocks with the code first and keeps a setup-session
+        // cookie, so both the code and a valid setup session authorize this.
+        boolean codeValid = request.code() != null && setupService.verifyCode(request.code());
+        boolean setupSessionValid = coordinator.sessions()
+                .isValid(Router.cookie(context.exchange(), SetupSessionService.COOKIE));
+        if (!codeValid && !setupSessionValid) {
             throw new ApiException(403, "invalid_setup_code", "That setup code is not valid. Check the server console.");
+        }
+        // The EULA must be accepted before the panel is fully enabled —
+        // enforce the wizard's order server-side, not just in the UI.
+        if (!coordinator.eulaAccepted()) {
+            throw ApiException.conflict("eula_required",
+                    "Accept the Minecraft EULA in the setup wizard before creating the owner account.");
         }
         if (request.password() == null || !request.password().equals(request.confirmPassword())) {
             throw ApiException.badRequest("Passwords do not match.");
@@ -133,6 +154,9 @@ public final class ApiRoutes {
             throw ApiException.badRequest(e.getMessage());
         }
         setupService.invalidate();
+        // Owner exists: revoke setup tokens and (when the EULA is already
+        // accepted) start the deferred full plugin on the main thread.
+        coordinator.notifyOwnerCreated();
 
         AuthService.CreatedSession created = authService.createSession(account, ip);
         return Response.json(201, sessionBody(created)).withCookie(sessionCookie(created.token()));
@@ -285,6 +309,12 @@ public final class ApiRoutes {
         body.put("account", accountBody(created.context().account()));
         body.put("csrfToken", created.context().csrfToken());
         body.put("consoleEnabled", config.consoleEnabled());
+        // The frontend needs the wizard state right after login/setup too:
+        // an owner that signs in while setup is still incomplete must see
+        // the wizard, not a shell whose API calls would all answer 409.
+        Map<String, Object> wizard = new LinkedHashMap<>(coordinator.wizardState(false));
+        wizard.put("ownerExists", !setupService.needsSetup());
+        body.put("wizard", wizard);
         return body;
     }
 

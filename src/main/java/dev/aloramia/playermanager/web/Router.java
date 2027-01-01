@@ -29,9 +29,20 @@ public final class Router {
     private static final int MAX_BODY_BYTES = 64 * 1024;
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{([^/}]+)}");
 
+    /**
+     * API paths reachable while the plugin is in first-run setup mode.
+     * Everything else answers 409 setup_required until setup completes.
+     * Login/logout stay open: an existing owner may need to sign in to
+     * re-accept the EULA (the wizard then unlocks with their session).
+     */
+    private static final List<String> SETUP_ALLOWED_PREFIXES = List.of(
+            "/api/session", "/api/setup", "/api/wizard", "/api/settings",
+            "/api/login", "/api/logout");
+
     private final AuthService authService;
     private final ApiTokenService tokens;
     private final List<Route> routes = new ArrayList<>();
+    private volatile java.util.function.BooleanSupplier setupMode;
 
     public Router(AuthService authService) {
         this(authService, null);
@@ -40,6 +51,14 @@ public final class Router {
     public Router(AuthService authService, ApiTokenService tokens) {
         this.authService = authService;
         this.tokens = tokens;
+    }
+
+    /**
+     * Installs the first-run setup gate: while the supplier returns true,
+     * only {@link #SETUP_ALLOWED_PREFIXES} paths are served.
+     */
+    public void setSetupGate(java.util.function.BooleanSupplier setupMode) {
+        this.setupMode = setupMode;
     }
 
     public void get(String path, boolean authenticated, Handler handler) {
@@ -87,6 +106,13 @@ public final class Router {
             if (!route.method().equals(method)) {
                 pathExistsForOtherMethod = true;
                 continue;
+            }
+
+            // First-run setup gate: deny by default, allowlist only. Checked
+            // before authentication so restricted callers get a clear reason.
+            if (setupMode != null && setupMode.getAsBoolean() && !isSetupAllowed(path)) {
+                throw ApiException.conflict("setup_required",
+                        "Finish the first-run setup in the panel before using this endpoint.");
             }
 
             Map<String, String> pathParams = new LinkedHashMap<>();
@@ -230,6 +256,15 @@ public final class Router {
             }
         }
         return null;
+    }
+
+    private static boolean isSetupAllowed(String path) {
+        for (String prefix : SETUP_ALLOWED_PREFIXES) {
+            if (path.equals(prefix) || path.startsWith(prefix + "/")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String normalizePath(String path) {

@@ -56,6 +56,7 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class PlayerManagerPlugin extends JavaPlugin {
 
@@ -94,12 +95,24 @@ public final class PlayerManagerPlugin extends JavaPlugin {
     private dev.aloramia.playermanager.luckperms.LuckPermsHook luckPermsHook;
     private dev.aloramia.playermanager.skin.SkinsRestorerHook skinsRestorerHook;
     private dev.aloramia.playermanager.skin.SkinHistoryService skinHistoryService;
+    private dev.aloramia.playermanager.setup.SetupCoordinator coordinator;
+    private dev.aloramia.playermanager.logs.PluginLogRecorder pluginLogRecorder;
     private BukkitTask maintenanceTask;
     private UpdateService updateService;
 
     @Override
     public void onEnable() {
+        // Record this plugin's own log output for the Settings page before
+        // anything else can log.
+        pluginLogRecorder = new dev.aloramia.playermanager.logs.PluginLogRecorder();
+        getLogger().addHandler(pluginLogRecorder);
+
         saveDefaultConfig();
+        // Upgraders keep their old config.yml (Bukkit only writes the default
+        // when the file is missing), so add any keys introduced by this
+        // version before parsing — the settings editor needs them present.
+        dev.aloramia.playermanager.config.ConfigKeySync.ensureKeys(
+                getDataFolder().toPath().resolve("config.yml"), getLogger());
         try {
             pluginConfig = PluginConfig.from(getConfig());
         } catch (IllegalArgumentException e) {
@@ -108,11 +121,12 @@ public final class PlayerManagerPlugin extends JavaPlugin {
             return;
         }
 
-        if (!pluginConfig.assetsAcceptDownload()) {
-            logAssetGateGuidance();
-            getServer().getPluginManager().disablePlugin(this);
-            return;
-        }
+        // First-run setup state: the EULA acceptance and the owner account
+        // gate the full plugin. The panel itself always starts (restricted
+        // by the router's setup gate) so the wizard can be completed in the
+        // browser instead of editing config.yml by hand.
+        coordinator = new dev.aloramia.playermanager.setup.SetupCoordinator();
+        coordinator.markEulaAccepted(pluginConfig.assetsAcceptDownload());
 
         updateService = new UpdateService(this, pluginConfig,
                 getFile() == null ? null : getFile().toPath(), getLogger());
@@ -139,7 +153,7 @@ public final class PlayerManagerPlugin extends JavaPlugin {
         // API jar targets Java 25, which this Java 17 build cannot compile
         // against). Resolved before SkinService so the skin source chain can
         // prefer the skin players actually wear on the server.
-        skinsRestorerHook = new dev.aloramia.playermanager.skin.SkinsRestorerHook(getLogger());
+        skinsRestorerHook = new dev.aloramia.playermanager.skin.SkinsRestorerHook(pluginConfig, getLogger());
         skinsRestorerHook.init();
         skinHistoryService = new dev.aloramia.playermanager.skin.SkinHistoryService(
                 database, pluginConfig.skinHistoryEnabled(), getLogger());
@@ -175,7 +189,6 @@ public final class PlayerManagerPlugin extends JavaPlugin {
         ipRepository = new PlayerIpRepository(database);
         moderationService = new ModerationService(this, punishmentService, auditService, noteService,
                 ipRepository, playerDirectory, this::publishRosterChange);
-        moderationService.start();
         pendingActionService = new PendingActionService(database);
         backupService = new PlayerBackupService(database, getDataFolder().toPath().resolve("backups"));
         if (pluginConfig.backupRetentionDays() > 0) {
@@ -194,7 +207,6 @@ public final class PlayerManagerPlugin extends JavaPlugin {
                 backupService, inventoryService, statsService, this::publishRosterChange);
         staffService = new StaffService(database, new dev.aloramia.playermanager.auth.PasswordHasher());
         chatService = new ChatService(database, liveEvents, pluginConfig.chatLogLimit(), getLogger());
-        chatService.pruneHistory();
         // Optional CoreProtect integration: only build the logs service when CoreProtect
         // is confirmed present and healthy, so servers without it never load its classes.
         coreProtectHook = new dev.aloramia.playermanager.logs.CoreProtectHook(pluginConfig, getLogger());
@@ -211,8 +223,11 @@ public final class PlayerManagerPlugin extends JavaPlugin {
         reportService = new ReportService(database, liveEvents, discordService);
 
         Router router = new Router(authService, apiTokenService);
+        // First-run gate: while setup is incomplete, only the session/setup/
+        // wizard/settings endpoints answer; everything else gets 409.
+        router.setSetupGate(coordinator::isSetupMode);
         apiRoutes = new ApiRoutes(authService, setupService, playerDirectory, skinService, statusService,
-                liveEvents, pluginConfig, auditService);
+                liveEvents, pluginConfig, auditService, coordinator);
         apiRoutes.register(router);
         new ModerationRoutes(moderationService, punishmentService, auditService, noteService,
                 ipRepository, statusService, liveEvents).register(router);
@@ -230,6 +245,14 @@ public final class PlayerManagerPlugin extends JavaPlugin {
         new dev.aloramia.playermanager.web.SkinRoutes(skinHistoryService).register(router);
         new dev.aloramia.playermanager.web.IntegrationRoutes(
                 coreProtectHook, economyHook, luckPermsHook, skinsRestorerHook).register(router);
+        java.nio.file.Path configFilePath = getDataFolder().toPath().resolve("config.yml");
+        new dev.aloramia.playermanager.web.WizardRoutes(coordinator, setupService, authService,
+                new dev.aloramia.playermanager.config.ConfigFileEditor(configFilePath),
+                auditService, configFilePath, pluginConfig.secureCookies()).register(router);
+        new dev.aloramia.playermanager.web.SettingsRoutes(
+                new dev.aloramia.playermanager.config.ConfigFileEditor(configFilePath),
+                auditService, configFilePath, coordinator, authService,
+                pluginLogRecorder, getDescription().getVersion()).register(router);
 
         assetService = new AssetService(getDataFolder().toPath(), ServerCompat.minecraftVersion(),
                 PotionColors.capture(), getLogger());
@@ -246,11 +269,85 @@ public final class PlayerManagerPlugin extends JavaPlugin {
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
-        assetService.start();
+        coordinator.attachAssetService(assetService);
+        coordinator.setOnOwnerCreated(this::requestFullStart);
+        coordinator.setOnEulaAccepted(this::maybeCompleteAfterEula);
 
+        boolean ownerExists = !setupService.needsSetup();
+        if (!coordinator.eulaAccepted() || !ownerExists) {
+            enterSetupMode();
+            return;
+        }
+        startFullPlugin();
+    }
+
+    /**
+     * First-run setup mode: the panel stays reachable (restricted by the
+     * router's setup gate) while the owner completes the wizard — EULA, icon
+     * assets, optional settings, owner account. Player tracking, commands and
+     * the update checker wait for {@link #startFullPlugin()}.
+     */
+    private void enterSetupMode() {
+        coordinator.enterSetupMode();
+        String setupCode = setupService.prepareCode();
+        List<String> lines = new java.util.ArrayList<>(ConsoleBranding.banner(
+                getDescription().getVersion(),
+                panelUrl(),
+                ServerCompat.minecraftVersion(),
+                setupCode));
+        lines.add(ConsoleBranding.notice("First-run setup mode: the panel is reachable, player tracking and"));
+        lines.add(ConsoleBranding.notice("commands stay off until the wizard completes (EULA, icons, owner account)."));
+        if (setupCode != null) {
+            lines.add(ConsoleBranding.notice("Open the panel, enter the setup code above, and follow the wizard."));
+            lines.add(ConsoleBranding.notice("Run /playermanager code in the console to show it again."));
+        } else {
+            lines.add(ConsoleBranding.notice("The owner account can sign in to the panel and finish the wizard directly."));
+        }
+        lines.add(ConsoleBranding.notice("Prefer the file? Set assets.accept-download: true in config.yml and restart."));
+        lines.add(ConsoleBranding.notice("Minecraft EULA: https://aka.ms/MinecraftEULA"));
+        lines.add("");
+        for (String line : lines) {
+            getLogger().info(line);
+        }
+    }
+
+    /** Called from the setup route after the owner account is created. */
+    private void requestFullStart() {
+        getServer().getScheduler().runTask(this, () -> {
+            coordinator.exitSetupMode();
+            startFullPlugin();
+        });
+    }
+
+    /**
+     * EULA re-accepted while an owner account already exists (the flag was
+     * turned off and back on): no account-creation step is pending, so the
+     * plugin can complete immediately.
+     */
+    private void maybeCompleteAfterEula() {
+        if (!setupService.needsSetup()) {
+            requestFullStart();
+        }
+    }
+
+    private final AtomicBoolean fullStarted = new AtomicBoolean(false);
+
+    /** Everything that runs only after first-run setup is complete. */
+    private void startFullPlugin() {
+        if (!fullStarted.compareAndSet(false, true)) {
+            return;
+        }
+        // The coordinator starts in setup mode; a direct full boot (upgraders
+        // with EULA accepted and an owner account) must leave it here too —
+        // otherwise the router gate would 409 the whole API.
+        coordinator.exitSetupMode();
+        coordinator.markFullStarted();
+        assetService.start();
         playerDirectory.start();
         statusService.start();
         statsService.start();
+        moderationService.start();
+        chatService.pruneHistory();
         getServer().getPluginManager().registerEvents(new PlayerSessionListener(playerDirectory, this::publishRosterChange), this);
         getServer().getPluginManager().registerEvents(
                 new ModerationListener(this, punishmentService, ipRepository), this);
@@ -267,25 +364,12 @@ public final class PlayerManagerPlugin extends JavaPlugin {
         getServer().getScheduler().runTaskLaterAsynchronously(this, updateService::start, 20L * 3);
     }
 
-    private void logAssetGateGuidance() {
-        getLogger().warning("PlayerManager-Free is disabled: item icons require accepting the Minecraft EULA.");
-        getLogger().warning("The plugin no longer bundles Minecraft icon textures. Like BlueMap, it downloads the "
-                + "official Minecraft client jar for this server version from Mojang and extracts item icons locally.");
-        getLogger().warning("To enable it, open plugins/PlayerManager-Free/config.yml and set:");
-        getLogger().warning("  assets:");
-        getLogger().warning("    accept-download: true");
-        getLogger().warning("Setting accept-download to true confirms that you accept the Minecraft EULA: "
-                + "https://aka.ms/MinecraftEULA");
-        getLogger().warning("Upgrading from 1.3.0 or earlier? Your existing config.yml has no assets: section, so it "
-                + "defaults to false. Add the two lines above and restart the server.");
-        getLogger().warning("The web panel did not start and no other PlayerManager-Free services are running.");
-        getLogger().warning("Offline server? You can place the client jar at plugins/PlayerManager-Free/assets/clients/"
-                + "client-" + ServerCompat.minecraftVersion() + ".jar (accept-download: true is still required).");
-    }
-
     @Override
     public void onDisable() {
         IconCatalog.clear();
+        if (pluginLogRecorder != null) {
+            getLogger().removeHandler(pluginLogRecorder);
+        }
         if (updateService != null) {
             // Final chance to install a staged update before the JVM exits.
             updateService.applyStagedOnShutdown();

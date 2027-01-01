@@ -21,6 +21,8 @@ import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -91,24 +93,53 @@ public final class AssetService {
         return clientsDir.resolve("client-" + safeVersion + ".jar");
     }
 
+    /** Live preparation state for the setup wizard's progress UI. */
+    public record AssetStatus(String phase, Long downloadedBytes, Long totalBytes,
+                              Integer extractedIcons, String error, boolean done) {
+    }
+
+    private final AtomicReference<AssetStatus> statusRef =
+            new AtomicReference<>(new AssetStatus("idle", null, null, null, null, false));
+    private final AtomicBoolean prepareStarted = new AtomicBoolean(false);
+
+    public AssetStatus status() {
+        return statusRef.get();
+    }
+
     /**
      * Loads any already extracted icons into the catalog immediately, then
      * prepares missing icons on a daemon thread so startup is never blocked.
+     * Idempotent: a second call while preparing or after finishing is a no-op.
      */
     public void start() {
         List<String> existing = readIndexFiles(iconsDir.resolve(INDEX_FILE));
         if (!existing.isEmpty()) {
             IconCatalog.update(existing);
         }
+        if (!prepareStarted.compareAndSet(false, true)) {
+            return;
+        }
         Thread thread = new Thread(() -> {
             try {
                 prepare();
             } catch (Throwable failure) {
+                statusRef.set(new AssetStatus("failed", null, null, null, failureMessage(failure), false));
                 logFailure(failure);
             }
         }, "PlayerManager-AssetExtractor");
         thread.setDaemon(true);
         thread.start();
+    }
+
+    /** Retries a failed preparation (the setup wizard's retry button). */
+    public void retry() {
+        prepareStarted.set(false);
+        start();
+    }
+
+    private static String failureMessage(Throwable failure) {
+        String message = failure.getMessage();
+        return message == null || message.isBlank() ? failure.getClass().getSimpleName() : message;
     }
 
     /**
@@ -123,17 +154,20 @@ public final class AssetService {
         List<String> existing = currentIndexFiles();
         if (existing != null) {
             IconCatalog.update(existing);
+            statusRef.set(new AssetStatus("done", null, null, existing.size(), null, true));
             return;
         }
 
         Path jar = clientJarPath();
         boolean ownerProvided = Files.isRegularFile(jar);
+        statusRef.set(new AssetStatus(ownerProvided ? "extracting" : "downloading", 0L, null, null, null, false));
         if (ownerProvided) {
             logger.info("Using owner-provided Minecraft client jar at " + jar.toAbsolutePath() + ".");
         } else {
             logger.info("Downloading the Minecraft " + minecraftVersion + " client jar to extract item icons...");
             downloadClientJar(jar);
         }
+        statusRef.set(new AssetStatus("extracting", null, null, null, null, false));
 
         Path staging = assetsDir.resolve("icons.tmp-" + UUID.randomUUID());
         try {
@@ -143,6 +177,7 @@ public final class AssetService {
             writeIndex(staging.resolve(INDEX_FILE), result.files());
             publish(staging);
             IconCatalog.update(result.files());
+            statusRef.set(new AssetStatus("done", null, null, result.icons(), null, true));
             long elapsed = System.currentTimeMillis() - started;
             logger.info("Extracted " + result.icons() + " item icons and " + result.potionVariants()
                     + " potion variants in " + elapsed + " ms from the "
@@ -236,6 +271,8 @@ public final class AssetService {
                     output.write(buffer, 0, read);
                     digest.update(buffer, 0, read);
                     total += read;
+                    statusRef.set(new AssetStatus("downloading", total,
+                            expectedSize > 0 ? expectedSize : null, null, null, false));
                 }
             }
             if (expectedSize > 0 && total != expectedSize) {

@@ -39,6 +39,16 @@ skins:
     # Delete history entries older than this many days (0 = keep forever).
     retention-days: 90
 
+# SkinsRestorer integration (optional) — show the skin players actually wear
+# on the server in the panel (heads and the 3D model). Matters most on
+# offline-mode servers, where Mojang profiles may not match what players see.
+# Read-only: nothing here changes anyone's skin.
+skinsrestorer:
+  # auto  = enable when SkinsRestorer is installed (default)
+  # true  = behave as if required (startup warning when missing)
+  # false = disabled entirely, panel skins fall back to Mojang profiles
+  enabled: auto
+
 # Seconds between playtime checkpoints and statistics snapshot heartbeats while players are online.
 playtime-checkpoint-seconds: 60
 
