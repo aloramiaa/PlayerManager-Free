@@ -66,7 +66,48 @@ tasks.shadowJar {
     relocate("com.google.gson", "dev.aloramia.playermanager.libs.gson")
 
     exclude("META-INF/*.SF", "META-INF/*.DSA", "META-INF/*.RSA")
+
+    // SQLite JDBC bundles a native library for ~20 platform/ABI combinations.
+    // That alone was 20.8 MB of the v2.1.0 jar and pushed it past Hangar's
+    // 21 MB upload limit (the v2.1.0 publish failure). Ship only the natives
+    // this project actually runs on: Linux servers (glibc + musl/Alpine),
+    // Windows servers, and macOS dev machines. If a sqlite-jdbc update adds
+    // new platform dirs, verifyJarSize below fails the build until this list
+    // is revisited.
+    exclude(
+        "org/sqlite/native/FreeBSD/**",
+        "org/sqlite/native/Linux/arm/**",
+        "org/sqlite/native/Linux/armv6/**",
+        "org/sqlite/native/Linux/armv7/**",
+        "org/sqlite/native/Linux/ppc64/**",
+        "org/sqlite/native/Linux/riscv64/**",
+        "org/sqlite/native/Linux/x86/**",
+        "org/sqlite/native/Linux-Musl/x86/**",
+        "org/sqlite/native/Windows/aarch64/**",
+        "org/sqlite/native/Windows/armv7/**",
+        "org/sqlite/native/Windows/x86/**"
+    )
     mergeServiceFiles()
+}
+
+// Fails the build before CI uploads if the shadow jar grows too large again.
+// Hangar rejects files over 21 MB; the guard keeps headroom for every platform.
+val maxJarSizeMb = providers.gradleProperty("maxJarSizeMb").map(String::toInt).getOrElse(12)
+val verifyJarSize = tasks.register("verifyJarSize") {
+    dependsOn(tasks.shadowJar)
+    val jarFile = tasks.shadowJar.flatMap { it.archiveFile }
+    doLast {
+        val file = jarFile.get().asFile
+        val sizeMb = file.length().toDouble() / (1024.0 * 1024.0)
+        if (sizeMb > maxJarSizeMb) {
+            throw GradleException(
+                "Shadow jar is %.1f MB, over the %d MB limit (maxJarSizeMb in gradle.properties). ".format(sizeMb, maxJarSizeMb) +
+                    "Hangar rejects uploads over 21 MB — slim the jar first (see the SQLite natives " +
+                    "exclusions in build.gradle.kts)."
+            )
+        }
+        logger.lifecycle("Shadow jar size: %.1f MB (limit %d MB)".format(sizeMb, maxJarSizeMb))
+    }
 }
 
 tasks.jar {
@@ -74,7 +115,7 @@ tasks.jar {
 }
 
 tasks.build {
-    dependsOn(tasks.shadowJar)
+    dependsOn(tasks.shadowJar, verifyJarSize)
 }
 
 tasks.test {

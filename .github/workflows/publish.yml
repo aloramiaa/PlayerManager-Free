@@ -1,21 +1,54 @@
 name: Publish to Hangar
 
 # Publishes the shadow jar to Hangar, Modrinth and CurseForge whenever a GitHub Release is
-# published. Requires the HANGAR_API_TOKEN, MODRINTH_TOKEN and CURSEFORGE_TOKEN repository
-# secrets (stored under Settings -> Secrets and variables -> Actions). Tokens must never be
+# published, and attaches the built jar back to the release. Requires the
+# HANGAR_API_TOKEN, MODRINTH_TOKEN and CURSEFORGE_TOKEN repository secrets
+# (stored under Settings -> Secrets and variables -> Actions). Tokens must never be
 # committed. The CurseForge project ID (1923218) is not secret.
 on:
   release:
     types: [published]
+  # Re-run publishing for an existing release (e.g. after fixing this workflow, or when a
+  # platform was down) without creating a new version: Actions -> Publish to Hangar ->
+  # Run workflow -> tag (for example v2.1.1). The tag must already have a GitHub release.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag to (re)publish, e.g. v2.1.1'
+        required: true
+        type: string
+
+permissions:
+  # Required to attach the built jar back to the GitHub release.
+  contents: write
 
 jobs:
   publish:
     # Only real releases, not prereleases, go to the Release channel.
-    if: ${{ !github.event.release.prerelease }}
+    if: ${{ github.event_name != 'release' || !github.event.release.prerelease }}
     runs-on: ubuntu-latest
     steps:
+      - name: Resolve release tag
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            if [ -z "$INPUT_TAG" ]; then
+              echo "::error::workflow_dispatch requires the tag input (e.g. v2.1.1)."
+              exit 1
+            fi
+            TAG="$INPUT_TAG"
+          else
+            TAG="$GITHUB_REF_NAME"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Publishing: $TAG"
+
       - name: Checkout Repository
         uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.meta.outputs.tag }}
 
       - name: Set up JDK 17
         uses: actions/setup-java@v5
@@ -28,20 +61,41 @@ jobs:
 
       - name: Verify tag matches gradle.properties version
         run: |
-          TAG="${GITHUB_REF_NAME#v}"
+          TAG="${{ steps.meta.outputs.tag }}"
+          TAG="${TAG#v}"
           PROP="$(grep '^version=' gradle.properties | cut -d= -f2)"
           echo "tag=$TAG gradle.properties=$PROP"
           if [ "$TAG" != "$PROP" ]; then
-            echo "::error::Release tag $GITHUB_REF_NAME does not match version=$PROP in gradle.properties"
+            echo "::error::Release tag $TAG does not match version=$PROP in gradle.properties"
             exit 1
           fi
+
+      # The GitHub release notes become the changelog on every platform. For
+      # workflow_dispatch runs (no release event) they are read back from the
+      # existing release so re-publishing keeps the same changelog.
+      - name: Resolve changelog
+        id: changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_BODY: ${{ github.event.release.body }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          if [ -n "$EVENT_BODY" ]; then
+            BODY="$EVENT_BODY"
+          else
+            BODY="$(gh release view "$TAG" --json body -q .body || true)"
+          fi
+          {
+            echo "body<<PLAYERMANAGER_CHANGELOG"
+            printf '%s\n' "$BODY"
+            echo "PLAYERMANAGER_CHANGELOG"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Publish to Hangar
         env:
           # Repository secret: Settings -> Secrets and variables -> Actions
           HANGAR_API_TOKEN: ${{ secrets.HANGAR_API_TOKEN }}
-          # The GitHub release notes become the changelog.
-          RELEASE_CHANGELOG: ${{ github.event.release.body }}
+          RELEASE_CHANGELOG: ${{ steps.changelog.outputs.body }}
         run: ./gradlew build publishPluginPublicationToHangar --stacktrace
 
       # Runs even if the Hangar step failed, so one platform's outage doesn't block the other.
@@ -50,27 +104,54 @@ jobs:
         env:
           # Repository secret: Settings -> Secrets and variables -> Actions
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
-          # The GitHub release notes become the changelog.
-          RELEASE_CHANGELOG: ${{ github.event.release.body }}
+          RELEASE_CHANGELOG: ${{ steps.changelog.outputs.body }}
         run: ./gradlew modrinth --stacktrace
 
-      # Runs even if the previous steps failed; uploads the shadow jar to CurseForge
-      # (official Upload API, multipart). Project ID is public, token is the secret.
+      # Runs even if the previous steps failed. The CurseForge upload API needs the
+      # gameVersion/gameVersions metadata fields (an earlier revision sent an
+      # invalid gameVersionNames field and got an opaque 400). curl -f is
+      # deliberately not used: on rejection the API's JSON error body is printed
+      # so the next failure explains itself.
       - name: Publish to CurseForge
         if: always()
         env:
+          # Repository secret: Settings -> Secrets and variables -> Actions
           CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
-          RELEASE_CHANGELOG: ${{ github.event.release.body }}
+          RELEASE_CHANGELOG: ${{ steps.changelog.outputs.body }}
         run: |
-          set -euo pipefail
-          VERSION="${GITHUB_REF_NAME#v}"
+          set -uo pipefail
+          VERSION="${{ steps.meta.outputs.tag }}"
+          VERSION="${VERSION#v}"
           JAR="build/libs/PlayerManager-Free-${VERSION}.jar"
           if [ ! -f "$JAR" ]; then echo "::error::Jar not found: $JAR"; exit 1; fi
           META=$(jq -nc --arg c "$RELEASE_CHANGELOG" --arg dn "PlayerManager-Free ${VERSION}" \
             '{changelog: $c, changelogType: "markdown", displayName: $dn,
-              gameVersionNames: ["Server", "1.20", "1.21", "26.1", "26.2", "26.3", "26.4"],
+              gameVersion: "26.4",
+              gameVersions: ["1.20", "1.21", "26.1", "26.2", "26.3", "26.4"],
               releaseType: "release"}')
-          curl -fsS -X POST "https://minecraft.curseforge.com/api/projects/1923218/upload-file" \
+          CODE=$(curl -sS -o /tmp/curseforge-response.json -w '%{http_code}' -X POST \
+            "https://minecraft.curseforge.com/api/projects/1923218/upload-file" \
             -H "X-Api-Token: ${CURSEFORGE_TOKEN}" \
             -F "metadata=${META}" \
-            -F "file=@${JAR};type=application/java-archive"
+            -F "file=@${JAR};type=application/java-archive") || CODE=000
+          if [ "$CODE" -ge 200 ] && [ "$CODE" -lt 300 ]; then
+            echo "CurseForge upload accepted (HTTP $CODE)."
+          else
+            echo "::error::CurseForge upload rejected (HTTP $CODE). API response:"
+            cat /tmp/curseforge-response.json || true
+            exit 1
+          fi
+
+      # Always attach the built jar to the GitHub release, even if a platform
+      # upload failed — GitHub stays a working download channel. --clobber also
+      # makes workflow_dispatch re-publishes replace the previous asset.
+      - name: Attach jar to GitHub release
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          VERSION="${TAG#v}"
+          JAR="build/libs/PlayerManager-Free-${VERSION}.jar"
+          if [ ! -f "$JAR" ]; then echo "::error::Jar not found: $JAR"; exit 1; fi
+          gh release upload "$TAG" "$JAR" --clobber

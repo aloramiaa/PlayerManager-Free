@@ -21,6 +21,14 @@ self-contained jar (SQLite driver, Gson, the web panel and font are shaded
 in). Minecraft item icons are not bundled; the plugin extracts them at
 runtime from the official client jar (see [Item icons and the EULA](INSTALLATION.md#item-icons-and-the-eula)).
 
+The jar is kept small on purpose: the `verifyJarSize` step (part of
+`./gradlew build`) fails when it exceeds `maxJarSizeMb` (default 12 MB in
+`gradle.properties`). Hangar rejects uploads over 21 MB, and the v2.1.0 jar
+briefly blew past that because SQLite JDBC bundled natives for every
+platform — the shadow jar now ships only the supported ones (Linux glibc +
+musl, Windows x86_64, macOS). If you bump a dependency and the guard trips,
+check what it added before raising the limit.
+
 ## Project layout
 
 ```text
