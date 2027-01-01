@@ -11,6 +11,8 @@ import { mountStaff } from './views/staff.js';
 import { mountReports } from './views/reports.js';
 import { mountLive } from './views/live.js';
 import { mountSecurity } from './views/security.js';
+import { mountSettings } from './views/settings.js';
+import { mountWizard } from './views/wizard.js';
 import { mountLogs } from './views/logs.js';
 
 const ITEM_PLACEHOLDER = '/assets/item-placeholder.svg';
@@ -42,13 +44,14 @@ const NAV_ITEMS = [
   { path: '/logs', label: 'Logs', icon: 'logs' },
   { path: '/staff', label: 'Staff', icon: 'key' },
   { path: '/security', label: 'Security', icon: 'shield-check', ownerOnly: true },
+  { path: '/settings', label: 'Settings', icon: 'sliders', ownerOnly: true },
 ];
 
 const NAV_GROUPS = [
   { label: 'Panel', paths: ['/overview', '/players'] },
   { label: 'Moderation', paths: ['/moderation', '/reports'] },
   { label: 'Operations', paths: ['/stats', '/live', '/logs'] },
-  { label: 'Team', paths: ['/staff', '/security'] },
+  { label: 'Team', paths: ['/staff', '/security', '/settings'] },
 ];
 
 const TAB_ITEMS = ['/overview', '/players', '/moderation', '/stats'];
@@ -68,11 +71,14 @@ const ROUTES = [
   { pattern: /^\/logs\/?$/, crumb: 'Logs', title: 'Player Logs', nav: '/logs', mount: mountLogs },
   { pattern: /^\/staff\/?$/, crumb: 'Staff', title: 'Staff Management', nav: '/staff', mount: mountStaff },
   { pattern: /^\/security\/?$/, crumb: 'Security', title: 'Security', nav: '/security', mount: mountSecurity },
+  { pattern: /^\/settings\/?$/, crumb: 'Settings', title: 'Settings', nav: '/settings', mount: mountSettings },
 ];
 
 const state = {
   session: null,
   setupRequired: false,
+  wizard: null,
+  wizardCleanup: null,
   consoleEnabled: true,
   version: '',
   status: null,
@@ -722,6 +728,14 @@ function showAuth(mode, notice = '') {
     }
     state.routeCleanup = null;
   }
+  if (state.wizardCleanup) {
+    try {
+      state.wizardCleanup();
+    } catch {
+      // Ignore cleanup errors.
+    }
+    state.wizardCleanup = null;
+  }
   state.shellMounted = false;
   renderAuth(appRoot, mode, {
     version: state.version,
@@ -730,9 +744,38 @@ function showAuth(mode, notice = '') {
   });
 }
 
+function showWizard() {
+  disconnectEvents();
+  if (state.routeCleanup) {
+    try {
+      state.routeCleanup();
+    } catch {
+      // Ignore cleanup errors.
+    }
+    state.routeCleanup = null;
+  }
+  if (state.wizardCleanup) {
+    try {
+      state.wizardCleanup();
+    } catch {
+      // Ignore cleanup errors.
+    }
+    state.wizardCleanup = null;
+  }
+  state.shellMounted = false;
+  state.wizardCleanup = mountWizard(appRoot, { state }) || null;
+}
+
 function handleAuthenticated(data, wasSetup) {
   state.session = { account: data.account, csrfToken: data.csrfToken };
   state.setupRequired = false;
+  state.wizard = data.wizard || state.wizard;
+  if (state.wizard && state.wizard.needed) {
+    // Signed in while first-run setup is still incomplete: show the wizard
+    // instead of a shell whose API calls would all answer 409.
+    showWizard();
+    return;
+  }
   state.consoleEnabled = data.consoleEnabled !== false;
   if (data.version) {
     state.version = data.version;
@@ -806,17 +849,27 @@ async function boot() {
   try {
     const data = await api.session();
     state.setupRequired = Boolean(data.setupRequired);
+    state.wizard = data.wizard || null;
     state.consoleEnabled = data.consoleEnabled !== false;
     if (data.version) {
       state.version = data.version;
     }
-    if (data.authenticated && data.account) {
+    if (state.wizard && state.wizard.needed && !state.wizard.ownerExists) {
+      // Fresh install: the code-gated wizard owns the screen.
+      showWizard();
+    } else if (data.authenticated && data.account) {
       state.session = { account: data.account, csrfToken: data.csrfToken };
       setCsrfToken(data.csrfToken);
-      mountShell();
-      route();
-      connectEvents();
-      refreshStatus();
+      if (state.wizard && state.wizard.needed) {
+        // Signed-in owner with setup incomplete (EULA re-acceptance):
+        // the wizard unlocks with the session.
+        showWizard();
+      } else {
+        mountShell();
+        route();
+        connectEvents();
+        refreshStatus();
+      }
     } else {
       showAuth(state.setupRequired ? 'setup' : 'login');
     }
@@ -861,7 +914,10 @@ document.addEventListener('keydown', (event) => {
 });
 
 window.addEventListener('popstate', () => {
-  if (state.session) {
+  if (state.wizard && state.wizard.needed && (!state.session || state.wizard.needed)) {
+    // Fresh install (no session) or a signed-in owner mid-setup: the wizard.
+    showWizard();
+  } else if (state.session) {
     route();
   } else {
     showAuth(state.setupRequired ? 'setup' : 'login');

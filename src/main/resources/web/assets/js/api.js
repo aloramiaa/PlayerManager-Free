@@ -13,7 +13,7 @@ export function setCsrfToken(token) {
   csrfToken = token || null;
 }
 
-async function request(path, { method = 'GET', body, auth = true } = {}) {
+async function request(path, { method = 'GET', body, auth = true, silentOn401 = false } = {}) {
   const headers = { Accept: 'application/json' };
   if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
@@ -54,7 +54,7 @@ async function request(path, { method = 'GET', body, auth = true } = {}) {
 
   if (!response.ok) {
     const info = data && data.error ? data.error : {};
-    if (response.status === 401 && auth) {
+    if (response.status === 401 && auth && !silentOn401) {
       window.dispatchEvent(new CustomEvent('pm:unauthorized'));
     }
     throw new ApiError(info.message || `Request failed (${response.status}).`, {
@@ -195,6 +195,24 @@ export const api = {
     params.set('limit', String(limit));
     return `/api/audit/export?${params.toString()}`;
   },
+
+  economy: (uuid) => request(`/api/players/${encodeURIComponent(uuid)}/economy`),
+  economyAction: (uuid, op, amount) => request(`/api/players/${encodeURIComponent(uuid)}/actions/economy`, { method: 'POST', body: { op, amount } }),
+  luckperms: (uuid) => request(`/api/players/${encodeURIComponent(uuid)}/luckperms`),
+  skinHistory: (uuid) => request(`/api/players/${encodeURIComponent(uuid)}/skin-history`),
+  integrations: () => request('/api/integrations'),
+  settings: () => request('/api/settings'),
+  saveSettings: (values, acceptEula) => request('/api/settings', { method: 'PUT', body: { values, acceptEula: Boolean(acceptEula) } }),
+  settingsAbout: () => request('/api/settings/about'),
+  settingsChangelog: () => request('/api/settings/changelog'),
+  settingsPluginLogs: () => request('/api/settings/plugin-logs'),
+
+  // First-run wizard (setup-code session; 401s are handled by the wizard itself).
+  wizardUnlock: (code) => request('/api/wizard/unlock', { method: 'POST', body: { code }, silentOn401: true }),
+  wizardState: () => request('/api/wizard/state', { silentOn401: true }),
+  wizardEula: (accepted) => request('/api/wizard/eula', { method: 'POST', body: { accepted }, silentOn401: true }),
+  wizardAssets: () => request('/api/wizard/assets', { method: 'POST', silentOn401: true }),
+  wizardAssetStatus: () => request('/api/wizard/assets/status', { silentOn401: true }),
 
   backups: (uuid) => request(`/api/players/${encodeURIComponent(uuid)}/backups`),
   restoreBackup: (uuid, backupId) => request(

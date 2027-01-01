@@ -42,7 +42,7 @@ export function mountSecurity(root, ctx) {
 
   let disposed = false;
 
-  const render = (data) => {
+  const render = (data, integrations = []) => {
     const sessions = data.sessions || [];
     const failures = data.failures || [];
 
@@ -93,6 +93,28 @@ export function mountSecurity(root, ctx) {
         <p>Failed sign-in attempts will show up here.</p>
       </div>`;
 
+    const integrationRows = integrations.length ? integrations.map((entry) => `
+      <div class="security-row">
+        <div class="security-row__main">
+          <div class="security-row__head">
+            <strong>${escapeHtml(entry.name)}</strong>
+            ${entry.available
+              ? '<span class="pill pill--online pill--sm"><span class="pill__dot"></span>active</span>'
+              : '<span class="pill pill--neutral pill--sm">inactive</span>'}
+            ${entry.version ? `<span class="cell-muted">v${escapeHtml(entry.version)}</span>` : ''}
+          </div>
+          <div class="security-row__meta">
+            <span>${icon('info', 12)} ${escapeHtml(entry.feature)}</span>
+            ${!entry.available && entry.reason ? `<span>${escapeHtml(entry.reason)}</span>` : ''}
+          </div>
+        </div>
+      </div>`).join('') : `
+      <div class="empty-state">
+        <span class="empty-state__icon">${icon('info', 22)}</span>
+        <h3>No integration data</h3>
+        <p>Optional plugin hooks could not be read right now.</p>
+      </div>`;
+
     body.innerHTML = `
       <div class="security-grid">
         <section class="panel" aria-labelledby="sessions-heading">
@@ -113,7 +135,16 @@ export function mountSecurity(root, ctx) {
           </header>
           <div class="security-list">${failureRows}</div>
         </section>
-      </div>`;
+      </div>
+      <section class="panel" aria-labelledby="integrations-heading">
+        <header class="panel__header">
+          <div>
+            <h2 class="panel__title" id="integrations-heading">Integrations</h2>
+            <p class="panel__subtitle">Optional plugin hooks — what the panel can use right now.</p>
+          </div>
+        </header>
+        <div class="security-list">${integrationRows}</div>
+      </section>`;
   };
 
   const load = async () => {
@@ -123,11 +154,14 @@ export function mountSecurity(root, ctx) {
       <div class="skeleton skeleton--line"></div>
     </div>`;
     try {
-      const data = await api.securityOverview();
+      const [data, integrationData] = await Promise.all([
+        api.securityOverview(),
+        api.integrations().catch(() => null),
+      ]);
       if (disposed) {
         return;
       }
-      render(data);
+      render(data, integrationData?.integrations || []);
     } catch (error) {
       if (disposed) {
         return;

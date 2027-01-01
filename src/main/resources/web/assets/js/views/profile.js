@@ -163,6 +163,8 @@ function profileHtml(player, lastIp) {
 
     <div id="stats-slot"></div>
 
+    <div id="integration-slot"></div>
+
     <div id="player-actions-slot"></div>
 
     <div id="actions-slot"></div>
@@ -222,6 +224,17 @@ function profileHtml(player, lastIp) {
         <div class="note-list" id="notes-body"></div>
       </section>
     </div>
+
+    <section class="panel skin-history-panel" id="skin-history-panel" aria-labelledby="skin-history-heading" hidden>
+      <header class="panel__header">
+        <div>
+          <h2 class="panel__title" id="skin-history-heading">Skin history</h2>
+          <p class="panel__subtitle">Every skin this player has worn, as recorded by the panel.</p>
+        </div>
+        <div id="skin-history-count"></div>
+      </header>
+      <div class="skin-history-list" id="skin-history-body"></div>
+    </section>
 
     <section class="panel backups-panel" id="backups-panel" aria-labelledby="backups-heading" hidden>
       <header class="panel__header">
@@ -298,6 +311,14 @@ export function mountProfile(root, ctx) {
   let statsError = null;
   let backups = [];
   const canRestore = can(account, 'playermanager.actions.restore');
+  const canEconomyView = can(account, 'playermanager.economy.view');
+  const canEconomyAction = can(account, 'playermanager.actions.economy');
+  const canLuckperms = can(account, 'playermanager.luckperms.view');
+  let economyData = null;
+  let economyState = 'idle'; // idle | loading | ready | hidden | error
+  let luckpermsData = null;
+  let luckpermsState = 'idle'; // idle | loading | ready | hidden | error
+  let skinHistoryEntries = null;
 
   root.innerHTML = `
     <div class="profile-topbar">
@@ -446,6 +467,232 @@ export function mountProfile(root, ctx) {
       totalChip.hidden = false;
       totalChip.textContent = `${formatPlaytime(total)} total`;
     }
+  };
+
+  // ------------------------------------------- integrations (economy, groups, skin history)
+
+  const formatMoney = (value) => {
+    if (value == null || !Number.isFinite(value)) {
+      return '—';
+    }
+    return value.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  };
+
+  const loadEconomy = async () => {
+    if (!canEconomyView || !uuidValid) {
+      economyState = 'hidden';
+      return;
+    }
+    economyState = 'loading';
+    renderIntegrations();
+    try {
+      const data = await api.economy(uuid);
+      if (disposed) {
+        return;
+      }
+      economyData = data;
+      economyState = data?.available ? 'ready' : 'hidden';
+    } catch (err) {
+      if (disposed) {
+        return;
+      }
+      economyState = err.status === 403 ? 'hidden' : 'error';
+    }
+    renderIntegrations();
+  };
+
+  const loadLuckPerms = async () => {
+    if (!canLuckperms || !uuidValid) {
+      luckpermsState = 'hidden';
+      return;
+    }
+    luckpermsState = 'loading';
+    renderIntegrations();
+    try {
+      const data = await api.luckperms(uuid);
+      if (disposed) {
+        return;
+      }
+      luckpermsData = data;
+      luckpermsState = data?.available ? 'ready' : 'hidden';
+    } catch (err) {
+      if (disposed) {
+        return;
+      }
+      luckpermsState = err.status === 403 ? 'hidden' : 'error';
+    }
+    renderIntegrations();
+  };
+
+  const loadSkinHistory = async () => {
+    if (!uuidValid) {
+      return;
+    }
+    try {
+      const data = await api.skinHistory(uuid);
+      if (disposed) {
+        return;
+      }
+      skinHistoryEntries = data?.enabled ? (data.entries || []) : [];
+    } catch {
+      if (disposed) {
+        return;
+      }
+      skinHistoryEntries = [];
+    }
+    renderSkinHistory();
+  };
+
+  const economyCardHtml = () => {
+    const ready = economyState === 'ready' && economyData;
+    const subtitle = ready && economyData.backend
+      ? `Balance via ${escapeHtml(economyData.backend)} — every change is audit-logged.`
+      : 'Balance via the server economy — every change is audit-logged.';
+    let balance;
+    if (ready) {
+      balance = `<div class="economy-balance">
+        <span class="economy-balance__amount">${escapeHtml(formatMoney(economyData.balance))}</span>
+        ${economyData.currency ? `<span class="economy-balance__currency">${escapeHtml(economyData.currency)}</span>` : ''}
+      </div>`;
+    } else if (economyState === 'loading') {
+      balance = '<div class="skeleton skeleton--line"></div>';
+    } else {
+      balance = '<p class="field-hint">The balance is unavailable right now.</p>';
+    }
+    const actions = ready && canEconomyAction ? `
+      <div class="economy-chips" role="group" aria-label="Quick amounts">
+        ${[100, 1000, 10000].map((amount) => `<button type="button" class="chip chip--sm" data-action="eco-chip" data-amount="${amount}">+${formatNumber(amount)}</button>`).join('')}
+      </div>
+      <div class="economy-form">
+        <input class="input economy-form__amount" type="number" name="amount" min="0.01" step="any"
+               placeholder="Amount" aria-label="Amount" inputmode="decimal">
+        <button type="button" class="btn btn--primary btn--sm" data-action="eco-give">${icon('plus', 14)}<span>Give</span></button>
+        <button type="button" class="btn btn--secondary btn--sm" data-action="eco-take">${icon('minus', 14)}<span>Take</span></button>
+      </div>` : (ready ? '<p class="field-hint">Balance view only — your account cannot give or take money.</p>' : '');
+    return `<section class="panel" aria-labelledby="economy-heading">
+      <header class="panel__header">
+        <div>
+          <h2 class="panel__title" id="economy-heading">Economy</h2>
+          <p class="panel__subtitle">${subtitle}</p>
+        </div>
+      </header>
+      ${balance}
+      ${actions}
+    </section>`;
+  };
+
+  const luckpermsCardHtml = () => {
+    let body;
+    if (luckpermsState === 'loading') {
+      body = '<div class="skeleton skeleton--line"></div>';
+    } else if (luckpermsState === 'ready' && luckpermsData) {
+      if (!luckpermsData.known) {
+        body = '<p class="field-hint">LuckPerms has no record of this player yet.</p>';
+      } else {
+        const groups = luckpermsData.groups || [];
+        body = groups.length ? `<div class="group-chips">${groups.map((group) => `
+          <span class="chip chip--sm${group.primary ? ' chip--primary' : ' chip--muted'}"${group.primary ? ' title="Primary group"' : ''}>
+            ${group.primary ? icon('crown', 12) : ''}${escapeHtml(group.name)}
+          </span>`).join('')}</div>` : '<p class="field-hint">This player is not in any LuckPerms group.</p>';
+      }
+    } else {
+      body = '<p class="field-hint">Groups are unavailable right now.</p>';
+    }
+    return `<section class="panel" aria-labelledby="luckperms-heading">
+      <header class="panel__header">
+        <div>
+          <h2 class="panel__title" id="luckperms-heading">Ranks &amp; groups</h2>
+          <p class="panel__subtitle">LuckPerms groups this player resolves to — read-only.</p>
+        </div>
+      </header>
+      ${body}
+    </section>`;
+  };
+
+  const renderIntegrations = () => {
+    const slot = root.querySelector('#integration-slot');
+    if (!slot) {
+      return;
+    }
+    const cards = [];
+    if (canEconomyView && economyState !== 'idle' && economyState !== 'hidden') {
+      cards.push(economyCardHtml());
+    }
+    if (canLuckperms && luckpermsState !== 'idle' && luckpermsState !== 'hidden') {
+      cards.push(luckpermsCardHtml());
+    }
+    slot.innerHTML = cards.length ? `<div class="integration-grid">${cards.join('')}</div>` : '';
+  };
+
+  const SKIN_SOURCES = {
+    skinsrestorer: 'Server skin (SkinsRestorer)',
+    mojang: 'Mojang skin',
+  };
+
+  const renderSkinHistory = () => {
+    const panel = root.querySelector('#skin-history-panel');
+    const list = root.querySelector('#skin-history-body');
+    const count = root.querySelector('#skin-history-count');
+    if (!panel || !list) {
+      return;
+    }
+    const entries = skinHistoryEntries || [];
+    if (entries.length === 0) {
+      panel.hidden = true;
+      return;
+    }
+    panel.hidden = false;
+    if (count) {
+      count.innerHTML = `<span class="chip chip--sm">${entries.length} recorded</span>`;
+    }
+    list.innerHTML = entries.map((entry) => `
+      <div class="skin-history-row">
+        <span class="pill pill--${entry.current ? 'online' : 'neutral'} pill--sm">${entry.current ? 'current' : 'earlier'}</span>
+        <div class="skin-history-row__main">
+          <strong>${escapeHtml(SKIN_SOURCES[entry.source] || entry.source || 'Unknown source')}</strong>
+          <span class="skin-history-row__sub" title="${escapeHtml(formatDateTime(entry.firstSeenAt) || '')}">
+            worn since ${escapeHtml(relativeTime(entry.firstSeenAt) || formatDateTime(entry.firstSeenAt) || 'unknown')}
+            ${entry.model ? ` · ${escapeHtml(entry.model)} model` : ''}
+          </span>
+        </div>
+      </div>`).join('');
+  };
+
+  const openEconomyDialog = (op, rawAmount) => {
+    if (!player) {
+      return;
+    }
+    const amount = Number(rawAmount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      toast('Enter an amount greater than zero.', 'danger');
+      return;
+    }
+    const currency = economyData?.currency ? ` ${economyData.currency}` : '';
+    const before = economyData?.balance;
+    const preview = Number.isFinite(before)
+      ? `<p class="modal-paragraph">Balance: <strong>${escapeHtml(formatMoney(before))}</strong> → <strong>${escapeHtml(formatMoney(op === 'give' ? before + amount : before - amount))}</strong>${escapeHtml(currency)}</p>`
+      : '';
+    openDialog({
+      title: op === 'give' ? `Give money to ${player.name}` : `Take money from ${player.name}`,
+      subtitle: `${formatMoney(amount)}${escapeHtml(currency)}`,
+      confirmLabel: op === 'give' ? 'Give' : 'Take',
+      danger: op === 'take',
+      bodyHtml: `${preview}<p class="field-hint">This goes through the server economy and is written to the audit log with both balances.</p>`,
+      onSubmit: async () => {
+        try {
+          const result = await api.economyAction(uuid, op, amount);
+          const unit = result.currency ? ` ${result.currency}` : '';
+          toast(`${op === 'give' ? 'Gave' : 'Took'} ${formatMoney(result.amount)}${escapeHtml(unit)} — new balance ${formatMoney(result.balance)}${escapeHtml(unit)}.`, 'success');
+          loadEconomy();
+          return false;
+        } catch (err) {
+          if (err.status !== 401) {
+            toast(err.message, 'danger');
+          }
+          return true;
+        }
+      },
+    });
   };
 
   // ---------------------------------------------------------------- backups
@@ -665,6 +912,8 @@ export function mountProfile(root, ctx) {
       renderPlayerActions();
       renderModeration();
       renderBackups();
+      renderIntegrations();
+      renderSkinHistory();
     }
   };
 
@@ -741,6 +990,9 @@ export function mountProfile(root, ctx) {
       renderBody();
       restoreNoteDraft(draft);
       moderationKey = moderationSnapshot();
+      loadEconomy();
+      loadLuckPerms();
+      loadSkinHistory();
     } catch (err) {
       if (request !== requestId || disposed) {
         return;
@@ -1016,6 +1268,15 @@ export function mountProfile(root, ctx) {
       if (backup) {
         confirmRestore(backup);
       }
+    } else if (name === 'eco-chip') {
+      const input = root.querySelector('.economy-form__amount');
+      if (input) {
+        input.value = action.dataset.amount;
+        input.focus();
+      }
+    } else if (name === 'eco-give' || name === 'eco-take') {
+      const input = root.querySelector('.economy-form__amount');
+      openEconomyDialog(name === 'eco-give' ? 'give' : 'take', input?.value);
     } else if (name.startsWith('act-')) {
       openActionDialog(name.slice(4), {
         player,
