@@ -192,15 +192,18 @@ jobs:
             echo "::warning::MODRINTH_TOKEN not set; skipping Modrinth description sync."
           fi
           if [ -n "${HANGAR_API_TOKEN:-}" ]; then
-            CODE=$(curl -sS -o /tmp/hangar-sync.json -w '%{http_code}' -X PUT \
-              "https://hangar.papermc.io/api/v1/project/aloramiaa/PlayerManager-Free" \
-              -H "Hangar-API-Token: $HANGAR_API_TOKEN" \
+            # Hangar main page: PATCH /api/v1/pages/editmain/{project} with a
+            # StringContent body, bearer auth (needs the edit_page scope).
+            HANGAR_META="$(jq -nc --arg body "$BODY" '{content: $body}')"
+            CODE=$(curl -sS -o /tmp/hangar-sync.json -w '%{http_code}' -X PATCH \
+              "https://hangar.papermc.io/api/v1/pages/editmain/PlayerManager-Free" \
+              -H "Authorization: Bearer $HANGAR_API_TOKEN" \
               -H "Content-Type: application/json" \
-              -d "$META" || echo 000)
+              -d "$HANGAR_META" || echo 000)
             if [ "$CODE" -ge 200 ] && [ "$CODE" -lt 300 ]; then
               echo "Hangar description synced (HTTP $CODE)."
             else
-              echo "::warning::Hangar description sync rejected (HTTP $CODE) — update it on hangar.papermc.io manually. Response: $(cat /tmp/hangar-sync.json 2>/dev/null)"
+              echo "::warning::Hangar description sync rejected (HTTP $CODE) — update it on hangar.papermc.io manually (the API key needs the edit_page scope). Response: $(cat /tmp/hangar-sync.json 2>/dev/null)"
             fi
           else
             echo "::warning::HANGAR_API_TOKEN not set; skipping Hangar description sync."

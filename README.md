@@ -118,7 +118,9 @@ One-time setup code; PBKDF2 (600k iterations); hashed session tokens in `HttpOnl
 | [FAQ](docs/FAQ.md) | The questions people actually ask |
 
 ## Roadmap
+
 | Release | What landed |
+| --- | --- |
 | `v0.1.0` – `v0.5.0` | Foundation → moderation → actions → inventory → stats |
 | `v1.0.0` | Live chat & console, staff accounts & roles, Discord alerts, `/report`, reports inbox, mobile polish |
 | `v1.1.0` | **Ember design overhaul** — new design system, grouped navigation, live TPS topbar, mobile bottom tab bar, bottom-sheet dialogs |
