@@ -27,12 +27,21 @@ repositories {
     maven("https://maven.playpro.com/") {
         name = "playpro"
     }
+    maven("https://jitpack.io") {
+        name = "jitpack"
+    }
 }
 
 dependencies {
     compileOnly("io.papermc.paper:paper-api:$paperApiVersion")
     // Optional CoreProtect integration (Player Logs). Compile-only: the real plugin is provided by the server.
     compileOnly("net.coreprotect:coreprotect:24.1")
+    // Optional Vault economy integration. Compile-only; Vault + an economy provider come from the server.
+    compileOnly("com.github.MilkBowl:VaultAPI:1.7")
+    // Optional LuckPerms integration (read-only groups card). Compile-only; from Maven Central.
+    // Note: the SkinsRestorer API jar targets Java 25 and cannot be compiled against here —
+    // that integration is resolved reflectively in SkinsRestorerHook instead.
+    compileOnly("net.luckperms:api:5.4")
 
     implementation("org.xerial:sqlite-jdbc:3.55.0.0")
     implementation("com.google.code.gson:gson:2.15.0")

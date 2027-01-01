@@ -27,10 +27,17 @@ assets:
   accept-download: false
 
 skins:
-  # Fetch and cache player skins for heads and the 3D model. Skins are looked
-  # up from Mojang only on online-mode servers.
+  # Fetch and cache player skins for heads and the 3D model. With SkinsRestorer
+  # installed, the panel shows the skin players actually wear on the server;
+  # otherwise skins are looked up from Mojang on online-mode servers.
   enabled: true
   cache-hours: 24
+
+  # Track skin changes over time and show them on the profile.
+  history:
+    enabled: true
+    # Delete history entries older than this many days (0 = keep forever).
+    retention-days: 90
 
 # Seconds between playtime checkpoints and statistics snapshot heartbeats while players are online.
 playtime-checkpoint-seconds: 60
@@ -97,3 +104,24 @@ coreprotect:
   sensitive-roles:
     - owner
     - admin
+
+# Vault economy integration (optional) — balance display and give/take money
+# buttons on player profiles. Works with any Vault economy provider
+# (EssentialsX, CMI, ...). Vault has no "set balance" operation, so the panel
+# offers give and take only. Every transaction is audit-logged with balances.
+economy:
+  # auto  = enable when Vault and an economy provider are present (default)
+  # true  = behave as if required (startup warning when missing)
+  # false = disabled entirely, the economy card is hidden
+  enabled: auto
+
+  # Hard cap per panel transaction.
+  max-amount: 1000000000
+
+# LuckPerms integration (optional) — shows a player's LuckPerms groups on
+# their profile. Read-only; nothing here ever changes permissions.
+luckperms:
+  # auto  = enable when LuckPerms is installed (default)
+  # true  = behave as if required (startup warning when missing)
+  # false = disabled entirely, the groups card is hidden
+  enabled: auto

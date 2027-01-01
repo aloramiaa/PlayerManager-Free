@@ -31,7 +31,12 @@ public record PluginConfig(
         int logsDefaultHours,
         int logsMaxHours,
         int logsPageSize,
-        java.util.List<String> logsSensitiveRoles
+        java.util.List<String> logsSensitiveRoles,
+        String economyMode,
+        double economyMaxAmount,
+        String luckpermsMode,
+        boolean skinHistoryEnabled,
+        int skinHistoryDays
 ) {
 
     private static void validateBind(String bind) {
@@ -106,6 +111,23 @@ public record PluginConfig(
             logsSensitiveRoles = java.util.List.of("owner", "admin");
         }
 
+        String economyMode = config.getString("economy.enabled", "auto").trim().toLowerCase(java.util.Locale.ROOT);
+        if (!economyMode.equals("auto") && !economyMode.equals("true") && !economyMode.equals("false")) {
+            throw new IllegalArgumentException("economy.enabled must be one of auto, true, false");
+        }
+        double economyMaxAmount = config.getDouble("economy.max-amount", 1_000_000_000d);
+        if (!Double.isFinite(economyMaxAmount) || economyMaxAmount <= 0) {
+            economyMaxAmount = 1_000_000_000d;
+        }
+
+        String luckpermsMode = config.getString("luckperms.enabled", "auto").trim().toLowerCase(java.util.Locale.ROOT);
+        if (!luckpermsMode.equals("auto") && !luckpermsMode.equals("true") && !luckpermsMode.equals("false")) {
+            throw new IllegalArgumentException("luckperms.enabled must be one of auto, true, false");
+        }
+
+        boolean skinHistoryEnabled = config.getBoolean("skins.history.enabled", true);
+        int skinHistoryDays = MathCompat.clamp(config.getInt("skins.history.retention-days", 90), 0, 3650);
+
         return new PluginConfig(
                 bind,
                 port,
@@ -129,7 +151,12 @@ public record PluginConfig(
                 logsDefaultHours,
                 logsMaxHours,
                 logsPageSize,
-                logsSensitiveRoles
+                logsSensitiveRoles,
+                economyMode,
+                economyMaxAmount,
+                luckpermsMode,
+                skinHistoryEnabled,
+                skinHistoryDays
         );
     }
 

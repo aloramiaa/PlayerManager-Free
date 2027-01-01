@@ -29,6 +29,48 @@ class PluginConfigTest {
     }
 
     @Test
+    void integrationDefaultsAreSane() throws Exception {
+        YamlConfiguration defaults = new YamlConfiguration();
+        defaults.load(new StringReader(""));
+        PluginConfig config = PluginConfig.from(defaults);
+        assertEquals("auto", config.economyMode());
+        assertEquals(1_000_000_000d, config.economyMaxAmount(), 0.001);
+        assertEquals("auto", config.luckpermsMode());
+        assertTrue(config.skinHistoryEnabled());
+        assertEquals(90, config.skinHistoryDays());
+    }
+
+    @Test
+    void integrationModesAreParsedAndValidated() throws Exception {
+        YamlConfiguration ok = new YamlConfiguration();
+        ok.load(new StringReader("""
+                economy:
+                  enabled: "TRUE"
+                  max-amount: 500
+                luckperms:
+                  enabled: true
+                skins:
+                  history:
+                    enabled: false
+                    retention-days: 7
+                """));
+        PluginConfig config = PluginConfig.from(ok);
+        assertEquals("true", config.economyMode());
+        assertEquals(500d, config.economyMaxAmount(), 0.001);
+        assertEquals("true", config.luckpermsMode());
+        assertFalse(config.skinHistoryEnabled());
+        assertEquals(7, config.skinHistoryDays());
+
+        YamlConfiguration badEconomy = new YamlConfiguration();
+        badEconomy.load(new StringReader("economy:\n  enabled: maybe\n"));
+        assertThrows(IllegalArgumentException.class, () -> PluginConfig.from(badEconomy));
+
+        YamlConfiguration badLuckperms = new YamlConfiguration();
+        badLuckperms.load(new StringReader("luckperms:\n  enabled: sometimes\n"));
+        assertThrows(IllegalArgumentException.class, () -> PluginConfig.from(badLuckperms));
+    }
+
+    @Test
     void addressPortBindIsRejectedWithAFixableMessage() throws Exception {
         YamlConfiguration ipv4 = new YamlConfiguration();
         ipv4.load(new StringReader("web:\n  bind: \"203.0.113.10:18080\"\n  port: 18080\n"));

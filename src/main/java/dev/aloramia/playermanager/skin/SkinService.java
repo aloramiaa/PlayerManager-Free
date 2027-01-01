@@ -43,6 +43,10 @@ public final class SkinService {
     private static final int MAX_SKIN_BYTES = 512 * 1024;
     private static final long FAILURE_BACKOFF_MS = 5 * 60_000L;
 
+    /** A resolved skin source: the texture URL plus where it came from. */
+    private record ResolvedSkin(URL url, String source) {
+    }
+
     private final Path directory;
     private final boolean enabled;
     private final boolean lookupOnlineMode;
@@ -50,18 +54,23 @@ public final class SkinService {
     private final String userAgent;
     private final Logger logger;
     private final HttpClient httpClient;
+    private final SkinsRestorerHook skinsRestorerHook;
+    private final SkinHistoryService skinHistory;
     private final Map<UUID, Long> nextLookupAt = new ConcurrentHashMap<>();
     private final Map<UUID, Object> locks = new ConcurrentHashMap<>();
     private final Map<UUID, ModelEntry> models = new ConcurrentHashMap<>();
 
     public SkinService(Path directory, boolean enabled, boolean lookupOnlineMode, Duration cacheDuration,
-                       String version, Logger logger) {
+                       String version, Logger logger, SkinsRestorerHook skinsRestorerHook,
+                       SkinHistoryService skinHistory) {
         this.directory = directory;
         this.enabled = enabled;
         this.lookupOnlineMode = lookupOnlineMode;
         this.cacheMillis = cacheDuration.toMillis();
         this.userAgent = "PlayerManager-Free/" + version + " (Paper plugin by aloramia)";
         this.logger = logger;
+        this.skinsRestorerHook = skinsRestorerHook;
+        this.skinHistory = skinHistory;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(4))
                 .followRedirects(HttpClient.Redirect.NEVER)
@@ -173,13 +182,13 @@ public final class SkinService {
                 return exists ? readQuietly(file) : null;
             }
 
-            URL url = resolveSkinUrl(uuid);
-            if (url == null) {
+            ResolvedSkin resolved = resolveSkin(uuid);
+            if (resolved == null) {
                 nextLookupAt.put(uuid, now + FAILURE_BACKOFF_MS);
                 return exists ? readQuietly(file) : null;
             }
 
-            byte[] downloaded = download(url);
+            byte[] downloaded = download(resolved.url());
             if (downloaded == null) {
                 nextLookupAt.put(uuid, now + FAILURE_BACKOFF_MS);
                 return exists ? readQuietly(file) : null;
@@ -190,6 +199,9 @@ public final class SkinService {
                 writeAtomically(file, downloaded);
             } catch (IOException e) {
                 logger.warning("Could not cache skin for " + uuid + ": " + e.getMessage());
+            }
+            if (skinHistory != null) {
+                skinHistory.record(uuid.toString(), resolved.url().toString(), null, resolved.source());
             }
             nextLookupAt.remove(uuid);
             return downloaded;
@@ -204,19 +216,28 @@ public final class SkinService {
         }
     }
 
-    private URL resolveSkinUrl(UUID uuid) {
+    /**
+     * Resolves the skin a player actually wears: SkinsRestorer first (the
+     * server-side skin, which matters on offline-mode servers), then the
+     * Mojang profile, then nothing (placeholder).
+     */
+    private ResolvedSkin resolveSkin(UUID uuid) {
+        if (skinsRestorerHook != null && skinsRestorerHook.available()) {
+            String name = Bukkit.getOfflinePlayer(uuid).getName();
+            URL hookUrl = skinsRestorerHook.textureUrl(uuid, name, lookupOnlineMode);
+            if (hookUrl != null) {
+                return new ResolvedSkin(hookUrl, "skinsrestorer");
+            }
+        }
         try {
             OfflinePlayer player = Bukkit.getOfflinePlayer(uuid);
             PlayerProfile profile = player.getPlayerProfile();
             URL skin = validSkinUrl(profile);
-            if (skin != null) {
-                return skin;
+            if (skin == null && lookupOnlineMode) {
+                org.bukkit.profile.PlayerProfile updated = profile.update().get(3, TimeUnit.SECONDS);
+                skin = updated == null ? null : validSkinUrl(updated);
             }
-            if (!lookupOnlineMode) {
-                return null;
-            }
-            org.bukkit.profile.PlayerProfile updated = profile.update().get(3, TimeUnit.SECONDS);
-            return updated == null ? null : validSkinUrl(updated);
+            return skin == null ? null : new ResolvedSkin(skin, "mojang");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return null;

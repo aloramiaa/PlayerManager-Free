@@ -36,6 +36,7 @@ public final class Permissions {
     public static final String ACTION_STATS_RESET = "playermanager.actions.stats.reset";
     public static final String ACTION_ADVANCEMENTS_RESET = "playermanager.actions.advancements.reset";
     public static final String ACTION_RESTORE = "playermanager.actions.restore";
+    public static final String ACTION_ECONOMY = "playermanager.actions.economy";
 
     public static final String INVENTORY_VIEW = "playermanager.inventory.view";
     public static final String INVENTORY_EDIT = "playermanager.inventory.edit";
@@ -46,6 +47,9 @@ public final class Permissions {
 
     public static final String LOGS_VIEW = "playermanager.logs.view";
     public static final String LOGS_SENSITIVE = "playermanager.logs.sensitive";
+
+    public static final String ECONOMY_VIEW = "playermanager.economy.view";
+    public static final String LUCKPERMS_VIEW = "playermanager.luckperms.view";
 
     private Permissions() {
     }

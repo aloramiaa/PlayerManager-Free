@@ -89,6 +89,11 @@ public final class PlayerManagerPlugin extends JavaPlugin {
     private AssetService assetService;
     private dev.aloramia.playermanager.logs.CoreProtectHook coreProtectHook;
     private dev.aloramia.playermanager.logs.PlayerLogsService playerLogsService;
+    private dev.aloramia.playermanager.economy.EconomyHook economyHook;
+    private dev.aloramia.playermanager.economy.EconomyService economyService;
+    private dev.aloramia.playermanager.luckperms.LuckPermsHook luckPermsHook;
+    private dev.aloramia.playermanager.skin.SkinsRestorerHook skinsRestorerHook;
+    private dev.aloramia.playermanager.skin.SkinHistoryService skinHistoryService;
     private BukkitTask maintenanceTask;
     private UpdateService updateService;
 
@@ -130,16 +135,41 @@ public final class PlayerManagerPlugin extends JavaPlugin {
         liveEvents = new LiveEvents();
         playerDirectory = new PlayerDirectory(this, database, pluginConfig.playtimeCheckpointSeconds());
         statusService = new ServerStatusService(this, playerDirectory);
+        // Optional SkinsRestorer integration (reflection-based; the published
+        // API jar targets Java 25, which this Java 17 build cannot compile
+        // against). Resolved before SkinService so the skin source chain can
+        // prefer the skin players actually wear on the server.
+        skinsRestorerHook = new dev.aloramia.playermanager.skin.SkinsRestorerHook(getLogger());
+        skinsRestorerHook.init();
+        skinHistoryService = new dev.aloramia.playermanager.skin.SkinHistoryService(
+                database, pluginConfig.skinHistoryEnabled(), getLogger());
+        if (pluginConfig.skinHistoryEnabled() && pluginConfig.skinHistoryDays() > 0) {
+            int prunedSkins = skinHistoryService.pruneOlderThan(
+                    System.currentTimeMillis() - pluginConfig.skinHistoryDays() * 86_400_000L);
+            if (prunedSkins > 0) {
+                getLogger().info("Skin history removed " + prunedSkins + " expired entry(ies).");
+            }
+        }
         skinService = new SkinService(
                 getDataFolder().toPath().resolve("skins"),
                 pluginConfig.skinsEnabled(),
                 getServer().getOnlineMode(),
                 pluginConfig.skinCacheDuration(),
                 getDescription().getVersion(),
-                getLogger());
+                getLogger(),
+                skinsRestorerHook,
+                skinHistoryService);
 
         punishmentService = new PunishmentService(database);
         auditService = new AuditService(database, liveEvents);
+        // Optional Vault economy integration (balances + give/take buttons).
+        economyHook = new dev.aloramia.playermanager.economy.EconomyHook(pluginConfig, getLogger());
+        economyHook.init();
+        economyService = new dev.aloramia.playermanager.economy.EconomyService(
+                economyHook, auditService, pluginConfig.economyMaxAmount());
+        // Optional LuckPerms integration (read-only groups card).
+        luckPermsHook = new dev.aloramia.playermanager.luckperms.LuckPermsHook(pluginConfig, getLogger());
+        luckPermsHook.init();
         apiTokenService = new ApiTokenService(database);
         noteService = new StaffNoteService(database);
         ipRepository = new PlayerIpRepository(database);
@@ -195,6 +225,11 @@ public final class PlayerManagerPlugin extends JavaPlugin {
         new ReportRoutes(reportService).register(router);
         new LiveRoutes(chatService, this, pluginConfig).register(router);
         new dev.aloramia.playermanager.web.LogsRoutes(playerLogsService).register(router);
+        new dev.aloramia.playermanager.web.EconomyRoutes(economyService).register(router);
+        new dev.aloramia.playermanager.web.LuckPermsRoutes(luckPermsHook).register(router);
+        new dev.aloramia.playermanager.web.SkinRoutes(skinHistoryService).register(router);
+        new dev.aloramia.playermanager.web.IntegrationRoutes(
+                coreProtectHook, economyHook, luckPermsHook, skinsRestorerHook).register(router);
 
         assetService = new AssetService(getDataFolder().toPath(), ServerCompat.minecraftVersion(),
                 PotionColors.capture(), getLogger());

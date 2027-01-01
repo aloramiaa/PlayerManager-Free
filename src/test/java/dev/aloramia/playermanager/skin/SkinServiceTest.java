@@ -71,7 +71,9 @@ class SkinServiceTest {
                 false,
                 Duration.ofHours(1),
                 "0.2.0",
-                Logger.getAnonymousLogger());
+                Logger.getAnonymousLogger(),
+                null,
+                null);
         UUID uuid = UUID.fromString("11111111-2222-3333-4444-555555555555");
 
         SkinService.HeadResult head = service.getHead(uuid);
