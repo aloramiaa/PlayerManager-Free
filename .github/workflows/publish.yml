@@ -107,11 +107,15 @@ jobs:
           RELEASE_CHANGELOG: ${{ steps.changelog.outputs.body }}
         run: ./gradlew modrinth --stacktrace
 
-      # Runs even if the previous steps failed. The CurseForge upload API needs the
-      # gameVersion/gameVersions metadata fields (an earlier revision sent an
-      # invalid gameVersionNames field and got an opaque 400). curl -f is
-      # deliberately not used: on rejection the API's JSON error body is printed
-      # so the next failure explains itself.
+      # Runs even if the previous steps failed. The CurseForge upload API needs
+      # the gameVersion metadata field (an earlier revision sent an invalid
+      # gameVersionNames field and got an opaque 400). A gameVersions *array*
+      # also 400s: the API expects numeric game-version IDs there (errorCode
+      # 1002), which need an authenticated API call to resolve — so the file is
+      # tagged with the single gameVersion string and full 1.20–26.4.1
+      # compatibility is documented in the project description and release
+      # notes. curl -f is deliberately not used: on rejection the API's JSON
+      # error body is printed so the next failure explains itself.
       - name: Publish to CurseForge
         if: always()
         env:
@@ -127,7 +131,6 @@ jobs:
           META=$(jq -nc --arg c "$RELEASE_CHANGELOG" --arg dn "PlayerManager-Free ${VERSION}" \
             '{changelog: $c, changelogType: "markdown", displayName: $dn,
               gameVersion: "26.4",
-              gameVersions: ["1.20", "1.21", "26.1", "26.2", "26.3", "26.4"],
               releaseType: "release"}')
           CODE=$(curl -sS -o /tmp/curseforge-response.json -w '%{http_code}' -X POST \
             "https://minecraft.curseforge.com/api/projects/1923218/upload-file" \
