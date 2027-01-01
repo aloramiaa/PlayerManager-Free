@@ -289,6 +289,7 @@ public final class PlayerManagerPlugin extends JavaPlugin {
      */
     private void enterSetupMode() {
         coordinator.enterSetupMode();
+        registerPanelCommand();
         String setupCode = setupService.prepareCode();
         List<String> lines = new java.util.ArrayList<>(ConsoleBranding.banner(
                 getDescription().getVersion(),
@@ -411,10 +412,24 @@ public final class PlayerManagerPlugin extends JavaPlugin {
     }
 
     private void registerCommands() {
-        getServer().getCommandMap().register("playermanager",
-                new PanelCommand(this, setupService, updateService));
+        registerPanelCommand();
         getServer().getCommandMap().register("playermanager",
                 new ReportCommand(reportService));
+    }
+
+    /**
+     * The console command (panel URL, setup code, update check) is available
+     * in both modes — during setup it is the recovery path for the one-time
+     * code the wizard needs.
+     */
+    private void registerPanelCommand() {
+        // Idempotent: setup mode registers it, and hot-completion must not
+        // register a second copy over the live one.
+        if (getServer().getCommandMap().getCommand("playermanager") instanceof PanelCommand) {
+            return;
+        }
+        getServer().getCommandMap().register("playermanager",
+                new PanelCommand(this, setupService, updateService));
     }
 
     private void printStartupBanner() {

@@ -79,6 +79,22 @@ public final class ConfigFileEditor {
     }
 
     /**
+     * True when {@code dottedKey} exists in the file on disk. Lets callers
+     * validate a whole batch of keys before writing any of them (a settings
+     * save must never half-apply).
+     */
+    public synchronized boolean hasKey(String dottedKey) {
+        if (dottedKey == null || !dottedKey.matches("[a-z0-9-]+(\\.[a-z0-9-]+)*")) {
+            return false;
+        }
+        try {
+            return containsKey(Files.readAllLines(file, StandardCharsets.UTF_8), dottedKey);
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    /**
      * Locates a section by its path (e.g. {@code skins.history}).
      *
      * @return {@code {headerLineIndex, bodyEndIndexExclusive}} where the body

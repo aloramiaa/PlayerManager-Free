@@ -252,6 +252,15 @@ public final class SettingsRoutes {
         boolean eulaEnabled = eulaChange instanceof Map<?, ?> eulaMap
                 && Boolean.TRUE.equals(eulaMap.get("to"));
 
+        // Every key must exist in the file before anything is written, so a
+        // settings save can never half-apply.
+        for (String key : changes.keySet()) {
+            if (!editor.hasKey(key)) {
+                throw ApiException.conflict("setting_missing",
+                        "Key not found in config.yml: " + key + " — nothing was changed.");
+            }
+        }
+
         for (Map.Entry<String, Object> entry : changes.entrySet()) {
             Object value = ((Map<?, ?>) entry.getValue()).get("to");
             try {

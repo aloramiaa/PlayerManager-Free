@@ -483,8 +483,13 @@ export function mountProfile(root, ctx) {
       economyState = 'hidden';
       return;
     }
-    economyState = 'loading';
-    renderIntegrations();
+    // Quiet refreshes keep the last known state on screen — no skeleton
+    // flicker every 30s poll, and a transient failure never blanks the card.
+    const refreshing = economyState === 'ready';
+    if (!refreshing) {
+      economyState = 'loading';
+      renderIntegrations();
+    }
     try {
       const data = await api.economy(uuid);
       if (disposed) {
@@ -496,7 +501,9 @@ export function mountProfile(root, ctx) {
       if (disposed) {
         return;
       }
-      economyState = err.status === 403 ? 'hidden' : 'error';
+      if (!refreshing) {
+        economyState = err.status === 403 ? 'hidden' : 'error';
+      }
     }
     renderIntegrations();
   };
@@ -506,8 +513,11 @@ export function mountProfile(root, ctx) {
       luckpermsState = 'hidden';
       return;
     }
-    luckpermsState = 'loading';
-    renderIntegrations();
+    const refreshing = luckpermsState === 'ready';
+    if (!refreshing) {
+      luckpermsState = 'loading';
+      renderIntegrations();
+    }
     try {
       const data = await api.luckperms(uuid);
       if (disposed) {
@@ -519,7 +529,9 @@ export function mountProfile(root, ctx) {
       if (disposed) {
         return;
       }
-      luckpermsState = err.status === 403 ? 'hidden' : 'error';
+      if (!refreshing) {
+        luckpermsState = err.status === 403 ? 'hidden' : 'error';
+      }
     }
     renderIntegrations();
   };

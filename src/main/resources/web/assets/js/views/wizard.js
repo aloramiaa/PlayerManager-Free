@@ -620,7 +620,13 @@ export function mountWizard(root, ctx) {
         }
         // Keep the current step UI in sync without a full re-render when possible.
         syncAssetProgress();
-      } catch {
+      } catch (err) {
+        if (err?.code === 'not_in_setup') {
+          // The plugin left setup mode while this page was open (e.g. the
+          // EULA was re-accepted elsewhere): jump to the running panel.
+          window.location.reload();
+          return;
+        }
         // Transient polling error; the next tick retries.
       }
     }, 900);

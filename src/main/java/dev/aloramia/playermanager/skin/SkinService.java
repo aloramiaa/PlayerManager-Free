@@ -59,6 +59,7 @@ public final class SkinService {
     private final Map<UUID, Long> nextLookupAt = new ConcurrentHashMap<>();
     private final Map<UUID, Object> locks = new ConcurrentHashMap<>();
     private final Map<UUID, ModelEntry> models = new ConcurrentHashMap<>();
+    private volatile long lastCacheSweepAt;
 
     public SkinService(Path directory, boolean enabled, boolean lookupOnlineMode, Duration cacheDuration,
                        String version, Logger logger, SkinsRestorerHook skinsRestorerHook,
@@ -163,6 +164,7 @@ public final class SkinService {
     }
 
     private byte[] loadSkin(UUID uuid) {
+        sweepCachesIfNeeded();
         Object lock = locks.computeIfAbsent(uuid, ignored -> new Object());
         synchronized (lock) {
             Path file = skinFile(uuid);
@@ -206,6 +208,27 @@ public final class SkinService {
             nextLookupAt.remove(uuid);
             return downloaded;
         }
+    }
+
+    /**
+     * Keeps the per-player caches from growing without bound on long-running
+     * servers: expired skin-model lookups and elapsed failure backoffs are
+     * swept at most once every five minutes, and only once the maps get
+     * large. {@code locks} is intentionally never swept — a lock another
+     * thread is synchronized on must stay stable — and stays tiny (one
+     * object per distinct player ever viewed).
+     */
+    private void sweepCachesIfNeeded() {
+        long now = System.currentTimeMillis();
+        if (now - lastCacheSweepAt < 300_000L) {
+            return;
+        }
+        lastCacheSweepAt = now;
+        if (models.size() < 1024 && nextLookupAt.size() < 2048) {
+            return;
+        }
+        models.entrySet().removeIf(entry -> entry.getValue().expiresAt() <= now);
+        nextLookupAt.entrySet().removeIf(entry -> entry.getValue() <= now);
     }
 
     private static byte[] readQuietly(Path file) {

@@ -230,11 +230,13 @@ export function createSettingsEditor(opts = {}) {
         onSaved(result);
       }
       await load();
+      return true;
     } catch (error) {
       toast(error.message, 'danger');
       if (saveButton && saveButton.isConnected) {
         saveButton.disabled = false;
       }
+      return false;
     }
   };
 
@@ -265,8 +267,10 @@ export function createSettingsEditor(opts = {}) {
           or redistributed.</p>
           <p class="field-hint">This is recorded in the audit log as an EULA acceptance.</p>`,
         onSubmit: async () => {
-          await submitSave(values, true);
-          return false;
+          // Keep the dialog open when the save fails so the acceptance
+          // isn't silently lost.
+          const saved = await submitSave(values, true);
+          return !saved;
         },
       });
       return;
