@@ -82,12 +82,20 @@ One universal jar, compiled against the Paper 1.20 API with Java 17 bytecode, cr
 - **Mobile** — bottom tab bar, card layouts, bottom-sheet dialogs. Built phone-first, not squeezed.
 - **Self-update** — checks GitHub Releases on startup, verifies the download against your server's version, and installs the new jar for you (one restart to finish). `/playermanager update` checks on demand.
 - **A console worth looking at** — ember-gradient wordmark, live panel URL and setup code, colored only in real terminals.
+
 A few screens:
+
+<p align="center">
   <img src="assets/screenshots/players.png" alt="Player directory with filter tabs and search" width="48%">
   &nbsp;
   <img src="assets/screenshots/inventory.png" alt="Inventory editor with slot grid and 3D model" width="48%">
+</p>
+<p align="center">
   <img src="assets/screenshots/live.png" alt="Live chat and console" width="48%">
+  &nbsp;
   <img src="assets/screenshots/moderation.png" alt="Moderation: whitelist, punishments, audit log" width="48%">
+</p>
+
 The [panel tour](docs/PANEL-TOUR.md) walks through every screen with what to notice.
 
 ## Under the hood
